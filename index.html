@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>詰将棋パズル | U-AIM APP</title>
+<meta name="description" content="1手詰から13手詰まで、ブラウザで遊べる詰将棋。全問ソルバーで余詰なしを検証済み。">
+<meta name="google-site-verification" content="je_pc231iBQYWUbg4uSlQ4kXUlQir4-WV-FEVbzVlks">
+<link rel="canonical" href="https://app.u-aim.com/tsume/">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>詰将棋</h1>
+  <span class="count" id="progress"></span>
+</header>
+
+<main>
+  <nav class="levels" id="levels" aria-label="手数"></nav>
+
+  <section class="stage">
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <div class="boardarea">
+      <div class="files" id="files"></div>
+      <div class="boardrow">
+        <div class="board" id="board" role="grid" aria-label="将棋盤"></div>
+        <div class="ranks" id="ranks"></div>
+      </div>
+    </div>
+
+    <div class="hands">
+      <div class="handbox">
+        <div class="handlabel">攻方の持ち駒</div>
+        <div class="hand" id="hand"></div>
+      </div>
+      <div class="defnote">玉方の持ち駒: 残りの駒すべて(合駒に使えます)</div>
+    </div>
+
+    <div class="controls">
+      <button id="btnHint">ヒント</button>
+      <button id="btnReset">最初から</button>
+      <button id="btnAnswer">答えを見る</button>
+    </div>
+
+    <div class="answerbox" id="answer" hidden></div>
+
+    <div class="nav">
+      <button id="btnPrev">← 前の問題</button>
+      <button id="btnNext" class="primary">次の問題 →</button>
+    </div>
+    <aside class="ad" id="adSlot" hidden aria-label="広告"></aside>
+  </section>
+
+  <section class="plist">
+    <h2>問題一覧</h2>
+    <div id="plist" class="plist-grid"></div>
+  </section>
+
+  <section class="rules">
+    <h2>詰将棋とは</h2>
+    <p class="about">詰将棋は、持ち駒を使って王手をかけ続け、相手の玉を詰ませるパズルです。普通の対局と違い、攻方は毎手かならず王手をかけます。玉方は逃げたり、駒を取ったり、合駒を打ったりして粘ります。「3手詰」は攻方・玉方・攻方の3手で詰む問題という意味で、手数が増えるほど読む量も増えます。まずは1手詰で「どこに打てば逃げ場がなくなるか」を確かめ、慣れたら3手詰、5手詰へ進んでみてください。</p>
+    <h2>遊び方</h2>
+    <ul>
+      <li>攻方(下側)の駒を動かして、毎手<strong>王手</strong>をかけ続け、玉を詰ませます。</li>
+      <li>駒をタップすると動かせる場所が表示されます。持ち駒をタップして空きマスに打つこともできます。</li>
+      <li>玉方(上側の玉と駒)は自動で最善の逃げ方をします。<strong>合駒</strong>も打ってきます。</li>
+      <li>反則: 二歩、行き所のない駒、<strong>打ち歩詰め</strong>。</li>
+      <li>「3手詰」は攻方・玉方・攻方の3手で詰む問題です。最短で詰ませるのが正解です。</li>
+    </ul>
+  </section>
+</main>
+
+<div class="overlay" id="promo" hidden>
+  <div class="dialog">
+    <p>成りますか?</p>
+    <div class="dialog-btns">
+      <button id="promoYes" class="primary"></button>
+      <button id="promoNo"></button>
+    </div>
+  </div>
+</div>
+
+<script src="js/ads.js"></script>
+<script src="js/shogi.js"></script>
+<script src="js/puzzles.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

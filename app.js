@@ -303,7 +303,7 @@
   $('btnNext').onclick = function () { load(state.idx + 1); };
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { $('promo').hidden = true; clearSel(); render(); } });
 
-  if (!ALL.length) { setStatus('問題が読み込めませんでした', 'js/puzzles.js を確認してください。', 'bad'); return; }
+  if (!ALL.length) { setStatus('問題が読み込めませんでした', 'puzzles.js を確認してください。', 'bad'); return; }
 
   var h = (location.hash || '').replace('#', ''), startIdx = 0;
   ALL.forEach(function (p) { if (p.id === h) { state.plies = p.plies; startIdx = list().indexOf(p); } });

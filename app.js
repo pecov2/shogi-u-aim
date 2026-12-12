@@ -201,11 +201,12 @@
 
   function renderKifu() {
     $('kifuCount').textContent = state.kifu.length ? state.kifu.length + ' 手' : '';
-    if (!state.kifu.length) { elKifu.innerHTML = '<li class="empty">まだ指していません</li>'; return; }
+    if (!state.kifu.length) { elKifu.classList.remove('over'); elKifu.innerHTML = '<li class="empty">まだ指していません</li>'; return; }
     elKifu.innerHTML = state.kifu.map(function (k, i) {
       return '<li class="' + (i % 2 ? 'd' : 'a') + '"><small>' + (i + 1) + '</small>' + k.replace('(', '（').replace(')', '）') + '</li>';
     }).join('');
     elKifu.scrollTop = elKifu.scrollHeight;
+    elKifu.classList.toggle('over', elKifu.scrollHeight > elKifu.clientHeight + 2);
   }
 
   /* ---------- 駒の動き(指した駒が元の場所から滑ってくる) ---------- */
@@ -446,7 +447,8 @@
       nav.appendChild(b);
     });
     var on = nav.querySelector('.on');
-    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (innerWidth < 760 ? 2 : 24));
+    if (on && nav.scrollWidth > nav.clientWidth) var off = on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+    nav.scrollLeft = Math.max(0, innerWidth < 760 ? off - (nav.clientWidth - on.offsetWidth) / 2 : off - 24);
   }
 
   function renderList() {

@@ -197,6 +197,7 @@
       html += '<i class="' + cls + '"></i>';
     }
     elMeter.innerHTML = html + '</span>';
+    elMeter.classList.toggle('done', !!state.done);
   }
 
   function renderKifu() {
@@ -206,7 +207,7 @@
       return '<li class="' + (i % 2 ? 'd' : 'a') + '"><small>' + (i + 1) + '</small>' + k.replace('(', '（').replace(')', '）') + '</li>';
     }).join('');
     elKifu.scrollTop = elKifu.scrollHeight;
-    elKifu.classList.toggle('over', elKifu.scrollHeight > elKifu.clientHeight + 2);
+    elKifu.classList.toggle('over', elKifu.scrollTop > 4);
   }
 
   /* ---------- 駒の動き(指した駒が元の場所から滑ってくる) ---------- */

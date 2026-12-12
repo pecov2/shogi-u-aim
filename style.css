@@ -172,8 +172,8 @@ main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 .cell.miss { animation: miss .6s; }
 @keyframes dot { from { transform: scale(0); } }
 .board.drop .cell.tgt:not(.occ)::after { width: 13%; height: 13%; background: rgba(27, 24, 20, .26); }
-.board.drop-all .cell.tgt:not(.occ)::after { display: none; }
-.board.drop-all .cell.tgt:not(.occ) { background: rgba(194, 58, 32, .14); }
+.board.drop-all .cell.tgt:not(.occ)::after { width: 11%; height: 11%; background: rgba(194, 58, 32, .55); }
+.board.drop-all .cell.tgt:not(.occ) { background: rgba(194, 58, 32, .12); }
 .board.drop-all .cell.tgt:not(.occ):hover { background: rgba(194, 58, 32, .2); }
 @keyframes pulse { 50% { background: var(--shu-soft); } }
 @keyframes miss { 0%, 40% { background: rgba(194, 58, 32, .38); } }
@@ -264,6 +264,8 @@ main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 .meter i { flex: 1 1 0; max-width: 26px; min-width: 6px; height: 8px; border-radius: 4px; background: var(--paper-3); transition: background-color .3s; }
 .meter i.a { background: var(--ink); }
 .meter i.d { background: var(--ink-2); opacity: .55; }
+.meter.done i { background: var(--shu); opacity: 1; }
+.meter.done i.d { opacity: .5; }
 .meter i.now { background: var(--shu); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .35; } }
 

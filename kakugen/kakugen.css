@@ -121,7 +121,8 @@
 @media (min-width: 900px) {
   .kk-grid { grid-template-columns: 1fr 1fr; }
   .kk.has-dg { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; column-gap: 48px; }
-  .kk.has-dg .kk-h, .kk.has-dg .kk-b { grid-column: 1; }
+  .kk.has-dg .kk-h, .kk.has-dg .kk-b { grid-column: 1; align-self: start; }
+  .kk.has-dg .kk-h { align-content: start; }
   .kk.has-dg .dg { grid-column: 2; grid-row: 1 / span 2; margin: 4px 0 0; }
   .dg figcaption { max-width: 22em; }
 }

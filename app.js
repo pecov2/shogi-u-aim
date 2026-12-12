@@ -648,4 +648,17 @@
   setMode(HS.some(function (p) { return p.id === h; }) || !TS.length ? 'hisshi' : 'tsume');
   ALL.forEach(function (p) { if (p.id === h) { state.plies = p.plies; startIdx = list().indexOf(p); } });
   renderCounts(); renderModes(); renderLevels(); renderProgress(); load(startIdx);
+
+  // アドレス欄で #m3-1 や #h1-6 に書き換えたときも、その問題を開く
+  window.addEventListener('hashchange', function () {
+    var id = (location.hash || '').replace('#', '');
+    var cur = state.puzzle || list()[state.idx];
+    if (cur && cur.id === id) return;
+    var m = HS.some(function (p) { return p.id === id; }) ? 'hisshi' : TS.some(function (p) { return p.id === id; }) ? 'tsume' : null;
+    if (!m) return;
+    if (m !== state.mode) setMode(m);
+    ALL.forEach(function (p) { if (p.id === id) state.plies = p.plies; });
+    var i = 0; list().forEach(function (p, j) { if (p.id === id) i = j; });
+    renderModes(); renderLevels(); renderProgress(); load(i);
+  });
 })();

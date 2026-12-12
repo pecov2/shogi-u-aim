@@ -9,4 +9,5 @@
 - `shogi.js`: 将棋のルール
 - `puzzles.js`: 問題データ（PCの tools/ で自動生成）
 - `app.js`: 画面の動き。`#m13-1` のように問題IDをURLの後ろに付けるとその問題から始まります
+- `kakugen/`: 将棋の格言の一覧ページ(index.html は生成物。元データと生成スクリプトはプロジェクトファイルの tools/kakugen/)
 - `ads.js`: AdSense の設定（shogi.u-aim.com と app.u-aim.com でだけ読み込み）

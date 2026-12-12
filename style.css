@@ -532,3 +532,18 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 @media (min-width: 980px) and (max-height: 820px) {
   .pfoot { display: none; }
 }
+
+/* ---------- 将棋の格言への案内 ---------- */
+.kgo { margin-top: 80px; padding-top: 28px; border-top: 1px solid var(--line); }
+.kgo-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px 32px; flex-wrap: wrap; text-decoration: none;
+  padding: 22px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line);
+}
+.kgo-list { display: flex; flex-wrap: wrap; gap: 6px 28px; font-family: var(--mincho); font-weight: 800; font-size: clamp(17px, 2.2vw, 22px); letter-spacing: .04em; }
+.kgo-list span::before { content: "「"; color: var(--shu); }
+.kgo-list span::after { content: "」"; color: var(--shu); }
+.kgo-go { display: inline-flex; align-items: center; gap: 10px; padding: 11px 20px; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 14px; letter-spacing: .06em; white-space: nowrap; transition: background-color .2s, color .2s; }
+.kgo-go span { transition: transform .25s var(--ease); }
+.kgo-card:hover .kgo-go { background: var(--ink); color: var(--paper); }
+.kgo-card:hover .kgo-go span { transform: translateX(4px); }
+@media (max-width: 759px) { .kgo { margin-top: 56px; } .kgo-list { flex-direction: column; } }

@@ -30,7 +30,7 @@
 <header class="top">
   <a class="brand" href="./" aria-label="詰将棋 トップ">
     <span class="seal" aria-hidden="true">詰</span>
-    <span class="brand-t"><b>詰将棋</b><small>Tsume Shogi · 333</small></span>
+    <span class="brand-t"><b>詰将棋</b><small>Tsume Shogi · <span class="n-all">333</span></small></span>
   </a>
   <div class="tprog">
     <span class="tprog-n">解いた問題 <b id="progress">0</b>／<span id="total">333</span></span>
@@ -95,6 +95,12 @@
       </div>
 
       <button class="jump" id="btnJump" type="button" hidden></button>
+      <div class="pfoot" aria-hidden="true">
+        <div class="pf-k" id="pfLabel">この級の進み具合</div>
+        <div class="pf-n"><b id="pfDone">0</b><span>／<span id="pfAll">0</span> 問</span></div>
+        <div class="pf-bar"><i id="pfBar"></i></div>
+        <p class="pf-keys"><kbd>N</kbd>次の問題<kbd>P</kbd>前の問題<kbd>H</kbd>ヒント</p>
+      </div>
 
     </div>
   </section>
@@ -125,7 +131,7 @@
       <div><dt>反則</dt><dd>二歩、行き所のない駒、<strong>打ち歩詰め</strong>は指せません。</dd></div>
       <div><dt>玉方の持駒</dt><dd>盤とあなたの持駒にない駒は、すべて玉方が持っています。</dd></div>
       <div><dt>記録</dt><dd>解いた問題はこの端末のブラウザに保存されます。登録はいりません。</dd></div>
-      <div><dt>問題</dt><dd>333問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。</dd></div>
+      <div><dt>問題</dt><dd><span class="n-all">333</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。</dd></div>
     </dl>
   </section>
 </main>

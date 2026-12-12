@@ -431,7 +431,7 @@
     a.textContent = levelName(state.plies);
     b.innerHTML = '第<span class="tcy">' + (state.idx + 1) + '</span>問';
     [a, b].forEach(function (el) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); });
-    document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | 詰将棋 333問 | U-AIM';
+    document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | 詰将棋 ' + ALL.length + '問 | U-AIM';
   }
 
   function renderLevels() {
@@ -452,6 +452,10 @@
     nav.scrollLeft = Math.max(0, innerWidth < 760 ? off - (nav.clientWidth - on.offsetWidth) / 2 : off - 24);
   }
 
+  function renderCounts() {
+    [].forEach.call(document.querySelectorAll('.n-all'), function (el) { el.textContent = ALL.length; });
+  }
+
   function renderList() {
     var solvedMap = loadSolved(), box = $('plist'); box.innerHTML = '';
     var l = list(), n = 0;
@@ -467,6 +471,9 @@
       box.appendChild(b);
     });
     $('plistSub').textContent = levelName(state.plies) + 'は全' + l.length + '問。そのうち ' + n + ' 問を解きました。朱の印が解いた問題です。';
+    $('pfLabel').textContent = levelName(state.plies) + 'の進み具合';
+    $('pfDone').textContent = n; $('pfAll').textContent = l.length;
+    $('pfBar').style.width = (100 * n / l.length) + '%';
   }
 
   /* 未解答の問題を、今の問題の次から探す(手数が上がっても探す) */
@@ -527,5 +534,5 @@
 
   var h = (location.hash || '').replace('#', ''), startIdx = 0;
   ALL.forEach(function (p) { if (p.id === h) { state.plies = p.plies; startIdx = list().indexOf(p); } });
-  renderLevels(); renderProgress(); load(startIdx);
+  renderCounts(); renderLevels(); renderProgress(); load(startIdx);
 })();

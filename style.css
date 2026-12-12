@@ -247,6 +247,7 @@ main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 
 /* ---------- 右の操作パネル ---------- */
 .panel { width: min(100%, calc(var(--cell) * 9 + 52px)); display: flex; flex-direction: column; gap: 12px; }
+.pfoot { display: none; }
 .status { min-height: 72px; padding: 2px 0 0 16px; border-left: 3px solid var(--ink); transition: border-color .25s; }
 .status .title { font-family: var(--mincho); font-weight: 800; font-size: 21px; line-height: 1.4; letter-spacing: .02em; }
 .status .sub { color: var(--ink-2); font-size: 13.5px; margin-top: 2px; }
@@ -394,14 +395,24 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 }
 @media (min-width: 980px) {
   .play { grid-template-columns: auto minmax(280px, 330px); align-items: start; justify-content: center; column-gap: clamp(28px, 3.5vw, 48px); justify-items: stretch; }
-  .panel { width: auto; padding-top: 50px; }
+  .panel { width: auto; padding-top: 50px; align-self: stretch; }
+  .pfoot { display: block; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); }
+  .pf-k { font-size: 12px; letter-spacing: .16em; color: var(--muted); }
+  .pf-n { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font-family: var(--mincho); }
+  .pf-n b { font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pf-n span { font-size: 15px; color: var(--ink-2); font-weight: 700; }
+  .pf-bar { position: relative; height: 3px; margin-top: 12px; background: var(--paper-3); border-radius: 2px; overflow: hidden; }
+  .pf-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--shu); transition: width .6s var(--ease); }
+  .pf-keys { margin: 14px 0 0; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .pf-keys kbd { font-family: var(--gothic); font-size: 11px; min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 4px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; color: var(--ink-2); background: rgba(255, 252, 245, .6); }
+  .pf-keys kbd:not(:first-child) { margin-left: 8px; }
   /* 攻方の駒台は盤の右下(本物の対局と同じ位置) */
   .stage { display: grid; grid-template-columns: auto auto; column-gap: 22px; row-gap: 8px; align-items: end; }
   .tray-def { grid-column: 1; }
   .boardarea { grid-column: 1; grid-row: 2; }
   .tray-att {
     grid-column: 2; grid-row: 2; flex-direction: column; align-items: center; width: calc(var(--cell) * 1.4 + 16px);
-    min-height: calc(var(--cell) * 4.6); padding: 12px 8px; gap: 8px;
+    min-height: calc(var(--cell) * 3.8); padding: 14px 8px; gap: 10px;
   }
   .tray-att .tray-k { writing-mode: vertical-rl; letter-spacing: .3em; }
   .tray-att .hand { flex-direction: column; flex: none; gap: 8px; }
@@ -412,14 +423,14 @@ button.primary:hover span:last-child { transform: translateX(4px); }
   .stage { grid-template-columns: auto auto auto; }
   .tray-def {
     grid-column: 1; grid-row: 2; align-self: start; margin-top: 21px; flex-direction: column; align-items: center; gap: 10px;
-    width: calc(var(--cell) * 1.2 + 12px); padding: 16px 6px 18px; border-radius: 6px;
+    width: calc(var(--cell) * 1.4 + 16px); min-height: calc(var(--cell) * 3.8); padding: 14px 8px; border-radius: 6px;
     background: linear-gradient(180deg, #d9a862, #c99450);
     box-shadow: inset 0 1px 0 rgba(255, 240, 210, .35), 0 2px 0 #9b6a2c, 0 8px 18px -10px rgba(60, 35, 10, .5);
   }
   .tray-def .tray-k, .tray-def .tray-v { writing-mode: vertical-rl; color: rgba(40, 22, 6, .72); }
   .tray-def .tray-k { font-size: 12px; letter-spacing: .3em; color: rgba(40, 22, 6, .78); }
   .tray-def .tray-v { font-size: 15px; letter-spacing: .12em; color: #2b1a08; }
-  .tray-def .tray-v small { margin: 8px 0 0; font-size: 12px; color: rgba(40, 22, 6, .74); letter-spacing: .1em; }
+  .tray-def .tray-v small { display: none; }
   .stage .boardarea { grid-column: 2; }
   .stage .tray-att { grid-column: 3; }
   .status .nm { display: none; }
@@ -471,4 +482,7 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .stamp.on { opacity: 1; transform: translate(var(--sx, 150%), var(--sy, -80%)) rotate(-9deg) scale(.3); }
+}
+@media (min-width: 980px) and (max-height: 760px) {
+  .pfoot { display: none; }
 }

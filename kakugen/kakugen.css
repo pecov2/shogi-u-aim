@@ -53,7 +53,7 @@
 .kchips a small { font-family: var(--gothic); font-weight: 500; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .kchips a:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .kchips a:hover b, .kchips a:hover small { color: rgba(241, 236, 226, .75); }
-.kfind { flex: 0 1 300px; display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 40px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(255, 252, 245, .7); }
+.kfind { flex: 0 1 250px; display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 40px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(255, 252, 245, .7); }
 .kfind:focus-within { border-color: var(--ink); }
 .kfind svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .kfind input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
@@ -120,7 +120,7 @@
 
 @media (min-width: 900px) {
   .kk-grid { grid-template-columns: 1fr 1fr; }
-  .kk.has-dg { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; }
+  .kk.has-dg { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: start; column-gap: 48px; }
   .kk.has-dg .kk-h, .kk.has-dg .kk-b { grid-column: 1; }
   .kk.has-dg .dg { grid-column: 2; grid-row: 1 / span 2; margin: 4px 0 0; }
   .dg figcaption { max-width: 22em; }

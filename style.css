@@ -460,7 +460,7 @@ button.primary:hover span:last-child { transform: translateX(4px); }
   .brand-t small { display: none; }
   .tprog-bar { width: 88px; }
   .family { display: none; }
-  .levels { margin: 6px -10px 12px; padding: 0 4px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 28px), transparent); }
+  .levels { margin: 6px -10px 12px; padding: 0 4px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); }
   .lv { min-width: 72px; padding: 8px 10px 10px; }
   .lv b { font-size: 15px; }
   .lv i { left: 10px; right: 10px; }

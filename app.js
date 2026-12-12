@@ -5,6 +5,7 @@
   var SETS = { tsume: TS, hisshi: HS };
   var ALL = TS; // いま選んでいる種類の問題(詰将棋 / 必至)
   var NMATE = 2; // 必至のあと、攻方この手数以内に詰む(問題はこの条件で検証済み)
+  var REFN = 4; // 間違えた手への受けを見せるとき、この手数(七手詰)まで詰みがないことを確かめる
   var STORE_KEY = 'uaim.tsume.solved.v1';
   var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -191,10 +192,10 @@
     if (p.seq) {
       if (played === 0) {
         setStatus('<span class="nm">' + levelName(p.plies) + '　第' + (state.idx + 1) + '問</span><span class="yt">あなたの番です</span>',
-          p.n === 1 ? '王手をかけずに、玉方が何を指しても次に詰む形(必至)を作ってください。'
-            : 'まず王手。玉方が応じたら、次の一手で必至をかけてください。');
+          p.n === 1 ? '玉方がどう受けても次に詰む形(必至)を、一手で作ってください。'
+            : 'あなた → 玉方 → あなた の3手で、必至をかけてください。');
       } else if (inHisshi()) {
-        setStatus('あなたの番です', '次の一手で必至をかけます。王手はかけません。');
+        setStatus('あなたの番です', '次の一手で必至をかけます。');
       } else if (state.left === p.k) {
         setStatus('あなたの番です', '必至がかかっています。玉方の受けを見て、王手で ' + (2 * p.k - 1) + ' 手で詰ませてください。');
       } else {
@@ -351,29 +352,31 @@
     var d = Math.max(Math.abs(((m.to / 9) | 0) - ((k / 9) | 0)), Math.abs(m.to % 9 - k % 9));
     return d <= 1 ? 3 : d <= 2 ? 4 : 5;
   }
-  /* 間違えた手のとき、玉方の受けを1つ探して見せる(重ければあきらめる) */
+  /* 間違えた手のとき、玉方の受けを1つ探して見せる。浅く探して候補を見つけ、七手詰まで詰みがないことを確かめる(時間がかかればあきらめる) */
+  function canMate(pos, n, budget) {
+    E.setSearch({ tt: true, budget: budget });
+    try { return E.attackerCanMate(pos, n); } catch (e) { return null; } finally { E.setSearch(null); }
+  }
   function refute(np) {
-    var dm = E.legalDefender(np).sort(function (a, b) { return defOrder(np, a) - defOrder(np, b); }), found = null, i;
-    E.setSearch({ tt: true, budget: 150000 });
-    try {
-      for (i = 0; i < dm.length; i++) if (!E.attackerCanMate(E.applyMove(np, dm[i]), NMATE)) { found = dm[i]; break; }
-    } catch (e) { found = null; }
-    E.setSearch(null);
-    return found;
+    var dm = E.legalDefender(np).sort(function (a, b) { return defOrder(np, a) - defOrder(np, b); }), t0 = Date.now(), i, nx;
+    for (i = 0; i < dm.length && Date.now() - t0 < 400; i++) {
+      nx = E.applyMove(np, dm[i]);
+      if (canMate(nx, NMATE, 20000) !== false) continue;
+      if (canMate(nx, REFN, 40000) === false) return dm[i];
+    }
+    return null;
   }
   function playHisshi(mv) {
     var p = state.puzzle, pos = state.pos, np = E.applyMove(pos, mv), exp = seqMove(state.hstep);
-    var first = p.n === 3 && state.hstep === 0, chk = E.givesCheck(np);
+    var first = p.n === 3 && state.hstep === 0;
     clearSel();
     if (!sameMove(mv, exp)) {
       state.mistakes++;
       var miss = '(ミス ' + state.mistakes + ' 回)';
-      if (first && !chk) flash('まず王手をかけます', '三手必至は、王手 → 玉方の応手 → 必至 の順です' + miss + '。');
-      else if (first) flash('その王手では必至になりません', '玉方の応手のあと、受けのない形が作れません。別の王手を探してください' + miss + '。');
-      else if (chk) flash('必至は王手をかけない手です', '王手ではなく、玉方が何を指しても次に詰む形を作ります' + miss + '。');
+      if (first) flash('その手では必至まで届きません', '玉方の応手のあと、受けのない形が作れません。別の手を探してください' + miss + '。');
       else {
         var r = refute(np);
-        flash('その手では受けがあります', (r ? '例えば ' + E.moveText(np, r).replace('(', '（').replace(')', '）') + ' と指されると詰みません。' : '玉方に受けられます。') +
+        flash('その手では受けがあります', (r ? '例えば ' + E.moveText(np, r).replace('(', '（').replace(')', '）') + ' と受けられます。' : '玉方に受けられます。') +
           '別の手を探してください' + miss + '。');
       }
       render(); shake(mv.to); return;

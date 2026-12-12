@@ -3,18 +3,30 @@
   var E = window.Shogi;
   var ALL = window.PUZZLES || [];
   var STORE_KEY = 'uaim.tsume.solved.v1';
+  var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var $ = function (id) { return document.getElementById(id); };
   var elBoard = $('board'), elHand = $('hand'), elStatus = $('status'), elAnswer = $('answer');
+  var elWrap = $('boardwrap'), elStamp = $('stamp'), elKifu = $('kifu'), elMeter = $('meter');
 
   var levels = [];
   ALL.forEach(function (p) { if (levels.indexOf(p.plies) < 0) levels.push(p.plies); });
   levels.sort(function (a, b) { return a - b; });
 
+  var KN = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  function kanjiNum(n) {
+    if (n < 10) return KN[n];
+    if (n < 20) return '十' + (n % 10 ? KN[n % 10] : '');
+    if (n < 100) return KN[(n / 10) | 0] + '十' + (n % 10 ? KN[n % 10] : '');
+    return KN[(n / 100) | 0] === '一' ? '百' + (n % 100 ? kanjiNum(n % 100) : '') : KN[(n / 100) | 0] + '百' + (n % 100 ? kanjiNum(n % 100) : '');
+  }
+  function levelName(pl) { return kanjiNum(pl) + '手詰'; }
+
   var state = {
     plies: levels[0], idx: 0, puzzle: null, start: null, pos: null,
     left: 0, sel: null, locked: false, done: false, mistakes: 0,
-    last: null, hint: null, hintLevel: 0, gaveUp: false, timer: null
+    last: null, hint: null, hintLevel: 0, gaveUp: false, timer: null,
+    kifu: [], anim: null, focus: 40
   };
 
   /* ---------- 保存 ---------- */
@@ -26,46 +38,85 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* 保存できなくても遊べる */ }
   }
 
+  /* ---------- 駒音(音声ファイルなし。その場で合成する) ---------- */
+  var SOUND_KEY = 'uaim.tsume.sound';
+  var sound = true, AC = null;
+  try { sound = localStorage.getItem(SOUND_KEY) !== '0'; } catch (e) { /* なし */ }
+  function koma(power) {
+    if (!sound) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      var t = AC.currentTime + 0.005, sr = AC.sampleRate, len = Math.floor(sr * 0.07), i;
+      var buf = AC.createBuffer(1, len, sr), d = buf.getChannelData(0);
+      for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 7);
+      var src = AC.createBufferSource(); src.buffer = buf;
+      var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 0.9;
+      var g = AC.createGain(); g.gain.value = 0.55 * power;
+      src.connect(bp); bp.connect(g); g.connect(AC.destination); src.start(t);
+      var o = AC.createOscillator(), g2 = AC.createGain();
+      o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.05);
+      g2.gain.setValueAtTime(0.22 * power, t); g2.gain.exponentialRampToValueAtTime(0.0008, t + 0.08);
+      o.connect(g2); g2.connect(AC.destination); o.start(t); o.stop(t + 0.1);
+    } catch (e) { /* 音が出なくても遊べる */ }
+  }
+  function komaLater(power) { setTimeout(function () { koma(power); }, REDUCE ? 0 : 230); }
+  function renderSound() { $('btnSound').setAttribute('aria-pressed', sound ? 'true' : 'false'); $('btnSound').setAttribute('aria-label', '駒音 ' + (sound ? 'オン' : 'オフ')); }
+
   /* ---------- 盤面の組み立て ---------- */
   var cells = [];
+  var STARS = [20, 23, 47, 50]; // 星(3三・6三・3六・6六 の交点)は、このマスの右下の角
   (function buildBoard() {
     var i, f = $('files'), r = $('ranks');
     for (i = 0; i < 9; i++) {
-      var s = document.createElement('span'); s.textContent = E.FW[9 - i]; f.appendChild(s);
+      var s = document.createElement('span'); s.textContent = 9 - i; f.appendChild(s);
       var q = document.createElement('span'); q.textContent = E.KJ[i + 1]; r.appendChild(q);
     }
     for (i = 0; i < 81; i++) {
       var c = document.createElement('div');
       c.className = 'cell'; c.dataset.sq = i; c.setAttribute('role', 'gridcell');
-      c.tabIndex = -1;
+      c.tabIndex = i === state.focus ? 0 : -1;
       elBoard.appendChild(c); cells.push(c);
     }
   })();
 
   elBoard.addEventListener('click', function (ev) {
     var t = ev.target.closest('.cell');
-    if (t) onCell(+t.dataset.sq);
+    if (t) { setFocus(+t.dataset.sq, false); onCell(+t.dataset.sq); }
   });
   elBoard.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter' || ev.key === ' ') {
-      var t = ev.target.closest('.cell');
-      if (t) { ev.preventDefault(); onCell(+t.dataset.sq); }
+    var t = ev.target.closest('.cell');
+    if (!t) return;
+    var sq = +t.dataset.sq, r = (sq / 9) | 0, c = sq % 9;
+    var mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[ev.key];
+    if (mv) {
+      ev.preventDefault();
+      r = Math.max(0, Math.min(8, r + mv[0])); c = Math.max(0, Math.min(8, c + mv[1]));
+      setFocus(r * 9 + c, true);
+    } else if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault(); onCell(sq);
     }
   });
+  function setFocus(sq, move) {
+    cells[state.focus].tabIndex = -1;
+    state.focus = sq; cells[sq].tabIndex = 0;
+    if (move) cells[sq].focus();
+  }
   elHand.addEventListener('click', function (ev) {
     var b = ev.target.closest('.hpiece');
     if (b) onHand(+b.dataset.t);
   });
 
   /* ---------- 駒の描画 ---------- */
-  function pieceHTML(pc, extraCls) {
+  function pieceHTML(pc) {
     var t = pc < 0 ? -pc : pc, side = pc > 0 ? 1 : -1;
     var name = E.PN[t];
     if (t === 8) name = side === 1 ? '王' : '玉';
     var pro = t > 8;
+    var base = pro ? E.UNPROMO[t] : t;
     var two = name.length === 2;
     var inner = two ? '<span>' + name[0] + '</span><span>' + name[1] + '</span>' : name;
-    return '<div class="pw ' + (side === -1 ? 'def' : '') + '"><div class="piece' +
+    return '<div class="pw t' + base + (side === -1 ? ' def' : ' att') + '"><div class="piece' +
       (pro ? ' pro' : '') + (two ? ' two' : '') + '">' + inner + '</div></div>';
   }
 
@@ -75,17 +126,22 @@
     var tgt = (state.sel && state.sel.targets) || {};
     for (i = 0; i < 81; i++) {
       var pc = pos.board[i], c = cells[i];
-      c.innerHTML = pc ? pieceHTML(pc) : '';
+      var html = pc ? pieceHTML(pc) : '';
+      if (c._pc !== pc) { c.innerHTML = html; c._pc = pc; }
       var cls = 'cell';
+      if (STARS.indexOf(i) >= 0) cls += ' star';
       if (state.last === i) cls += ' last';
       if (state.sel && state.sel.from === i) cls += ' sel';
       if (tgt[i]) cls += ' tgt' + (pc ? ' occ' : '');
       if (state.hint && state.hint.cells.indexOf(i) >= 0) cls += ' hint';
       c.className = cls;
-      c.setAttribute('aria-label', cellLabel(i, pc));
+      c.setAttribute('aria-label', cellLabel(i, pc) + (tgt[i] ? '(ここに指せます)' : ''));
     }
+    elBoard.classList.toggle('drop', !!(state.sel && state.sel.drop));
     renderHand();
     renderStatus();
+    renderMeter();
+    playAnim();
   }
 
   function cellLabel(i, pc) {
@@ -103,8 +159,8 @@
       any = true;
       var on = state.sel && state.sel.drop === t;
       var hint = state.hint && state.hint.drop === t;
-      html += '<button class="hpiece' + (on ? ' sel' : '') + (hint ? ' hint' : '') + '" data-t="' + t +
-        '" aria-label="持ち駒 ' + E.PN[t] + ' ' + h[t] + '枚">' + pieceHTML(t) +
+      html += '<button type="button" class="hpiece' + (on ? ' sel' : '') + (hint ? ' hint' : '') + '" data-t="' + t +
+        '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="持ち駒 ' + E.PN[t] + ' ' + h[t] + '枚">' + pieceHTML(t) +
         (h[t] > 1 ? '<span class="n">' + h[t] + '</span>' : '') + '</button>';
     }
     elHand.innerHTML = any ? html : '<span class="none">なし</span>';
@@ -117,8 +173,61 @@
 
   function renderStatus() {
     if (state.done || state.msgLock) return;
-    setStatus('第' + (state.idx + 1) + '問 ・ ' + state.puzzle.plies + '手詰',
-      '攻方の番です。あと ' + state.left + ' 手で詰ませてください。');
+    var played = state.kifu.length;
+    if (played === 0) {
+      setStatus(levelName(state.puzzle.plies) + '　第' + (state.idx + 1) + '問',
+        '王手を続けて、' + state.puzzle.plies + '手で玉を詰ませてください。');
+    } else {
+      setStatus('あなたの番です', '残り ' + (state.puzzle.plies - played) + ' 手。王手を続けてください。');
+    }
+  }
+
+  function renderMeter() {
+    var total = state.puzzle.plies, played = state.kifu.length, html = '', i;
+    var left = Math.max(0, total - played);
+    html += '<span class="lab">残り<b>' + left + '</b>手</span><span class="bars">';
+    for (i = 0; i < total; i++) {
+      var cls = i < played ? (i % 2 ? 'd' : 'a') : (i === played && !state.done ? 'now' : '');
+      html += '<i class="' + cls + '"></i>';
+    }
+    elMeter.innerHTML = html + '</span>';
+  }
+
+  function renderKifu() {
+    $('kifuCount').textContent = state.kifu.length ? state.kifu.length + ' 手' : '';
+    if (!state.kifu.length) { elKifu.innerHTML = '<li class="empty">まだ指していません</li>'; return; }
+    elKifu.innerHTML = state.kifu.map(function (k, i) {
+      return '<li class="' + (i % 2 ? 'd' : 'a') + '"><small>' + (i + 1) + '</small>' + k.replace('(', '（').replace(')', '）') + '</li>';
+    }).join('');
+  }
+
+  /* ---------- 駒の動き(指した駒が元の場所から滑ってくる) ---------- */
+  function rectOf(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  function playAnim() {
+    var a = state.anim; state.anim = null;
+    if (!a || REDUCE) return;
+    var pw = cells[a.to].querySelector('.pw');
+    if (!pw || !pw.animate) return;
+    var to = rectOf(cells[a.to]);
+    var dx = a.from.x - to.x, dy = a.from.y - to.y;
+    try {
+      pw.animate([
+        { translate: dx + 'px ' + dy + 'px', scale: a.drop ? '1.12' : '1.06', zIndex: 4 },
+        { translate: '0px 0px', scale: '1', zIndex: 4 }
+      ], { duration: a.drop ? 320 : 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    } catch (e) { /* 古いブラウザは動きなしで表示 */ }
+  }
+  function enterAnim() {
+    if (REDUCE) return;
+    var n = 0;
+    cells.forEach(function (c, i) {
+      var pw = c.querySelector('.pw');
+      if (!pw || !pw.animate) return;
+      try {
+        pw.animate([{ opacity: 0, translate: '0px -10px' }, { opacity: 1, translate: '0px 0px' }],
+          { duration: 360, delay: 40 + (n++) * 35, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      } catch (e) { /* なし */ }
+    });
   }
 
   /* ---------- 選択 ---------- */
@@ -152,22 +261,33 @@
     render();
   }
 
+  var lastFocus = null;
   function tryMove(moves) {
     if (moves.length === 1) { playAttacker(moves[0]); return; }
     var pc = state.pos.board[moves[0].from];
     var t = pc < 0 ? -pc : pc;
     $('promoYes').innerHTML = pieceHTML(E.PROMO[t]) + '成る';
     $('promoNo').innerHTML = pieceHTML(t) + '成らない';
+    lastFocus = document.activeElement;
     $('promo').hidden = false;
-    $('promoYes').onclick = function () { $('promo').hidden = true; playAttacker(moves.filter(function (m) { return m.promote; })[0]); };
-    $('promoNo').onclick = function () { $('promo').hidden = true; playAttacker(moves.filter(function (m) { return !m.promote; })[0]); };
+    $('promoYes').onclick = function () { closePromo(); playAttacker(moves.filter(function (m) { return m.promote; })[0]); };
+    $('promoNo').onclick = function () { closePromo(); playAttacker(moves.filter(function (m) { return !m.promote; })[0]); };
     $('promoYes').focus();
+  }
+  function closePromo() {
+    $('promo').hidden = true;
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
 
   /* ---------- 指し手の処理 ---------- */
   function flash(msg, sub, kind) {
     state.msgLock = true;
-    setStatus(msg, sub, kind || 'bad');
+    setStatus(msg, sub, kind === undefined ? 'bad' : kind);
+  }
+  function shake(sq) {
+    if (REDUCE) return;
+    elWrap.classList.remove('shake'); void elWrap.offsetWidth; elWrap.classList.add('shake');
+    if (sq >= 0) { var c = cells[sq]; c.classList.remove('miss'); void c.offsetWidth; c.classList.add('miss'); }
   }
 
   /* 手数が長い問題(11手詰以上)は、ブラウザで全部を探索すると重いので、
@@ -180,47 +300,72 @@
   function sameMove(a, b) { return !!b && a.to === b.to && (a.drop || 0) === (b.drop || 0) && (a.drop || a.from === b.from) && !!a.promote === !!b.promote; }
   function useLine(left) { return !!state.puzzle.line && left > DEEP; }
 
+  function fromPoint(mv) {
+    if (mv.drop) {
+      var hb = elHand.querySelector('[data-t="' + mv.drop + '"]');
+      return hb ? rectOf(hb) : rectOf(cells[mv.to]);
+    }
+    return rectOf(cells[mv.from]);
+  }
+
   function playAttacker(mv) {
     var pos = state.pos, np = E.applyMove(pos, mv);
     clearSel();
     if (!E.givesCheck(np)) {
       flash('王手になっていません', '詰将棋では、毎手かならず王手をかけます。');
-      render(); return;
+      render(); shake(mv.to); return;
     }
     if (mv.drop === 1 && E.legalDefender(np).length === 0) {
       flash('打ち歩詰めは反則です', '歩を打って詰ませることはできません。');
-      render(); return;
+      render(); shake(mv.to); return;
     }
     var okMove = useLine(state.left - 1) ? sameMove(mv, lineMove(2 * (state.puzzle.k - state.left))) : E.mateAfter(np, state.left - 1);
     if (!okMove) {
       state.mistakes++;
-      flash('その手では詰みません', 'あと ' + state.left + ' 手以内に詰ませる手を探してください。(ミス ' + state.mistakes + ' 回)');
-      render(); return;
+      flash('その手では詰みません', '王手にはなっていますが、玉に逃げられます。別の手を探してください(ミス ' + state.mistakes + ' 回)。');
+      render(); shake(mv.to); return;
     }
     state.msgLock = false;
     state.hint = null; state.hintLevel = 0;
+    state.anim = { from: fromPoint(mv), to: mv.to, drop: !!mv.drop };
+    state.kifu.push(E.moveText(pos, mv));
     state.pos = np; state.last = mv.to; state.left--;
+    renderKifu();
+    komaLater(1);
     var dm = E.legalDefender(np);
-    if (dm.length === 0) { solved(); render(); return; }
+    if (dm.length === 0) { render(); solved(); return; }
     state.locked = true;
-    setStatus('玉方の応手…', '', '');
+    setStatus('玉方が考えています…', '', '');
+    state.msgLock = true;
     render();
     state.timer = setTimeout(function () {
       var dmv = useLine(state.left) ? lineMove(2 * (state.puzzle.k - state.left) - 1) : E.bestDefense(np, state.left).mv;
+      state.anim = { from: dmv.drop ? rectOf(elBoard) : rectOf(cells[dmv.from]), to: dmv.to, drop: !!dmv.drop };
+      if (dmv.drop) state.anim.from = { x: rectOf(cells[dmv.to]).x, y: elBoard.getBoundingClientRect().top - 30 };
+      state.kifu.push(E.moveText(np, dmv));
       state.pos = E.applyMove(np, dmv);
       state.last = dmv.to;
       state.locked = false;
+      state.msgLock = false;
+      renderKifu();
       render();
-    }, 520);
+      komaLater(0.7);
+    }, 560);
   }
 
   function solved() {
     state.done = true;
     if (!state.gaveUp) saveSolved(state.puzzle.id);
-    var msg = state.mistakes === 0 ? 'ノーミスで正解です!' : '正解です! (ミス ' + state.mistakes + ' 回)';
-    setStatus('詰み! ' + msg, state.puzzle.plies + '手詰を解きました。', 'ok');
-    $('btnNext').focus();
-    renderList(); renderProgress();
+    var msg = state.gaveUp ? '答えを見て詰ませました' : (state.mistakes === 0 ? 'ノーミスで正解です' : '正解です(ミス ' + state.mistakes + ' 回)');
+    setStatus('詰み。' + msg, levelName(state.puzzle.plies) + ' 第' + (state.idx + 1) + '問を解きました。', 'ok');
+    renderMeter();
+    elWrap.classList.add('mated');
+    elStamp.classList.remove('on'); void elStamp.offsetWidth; elStamp.classList.add('on');
+    setTimeout(function () { koma(1.5); }, REDUCE ? 260 : 520);
+    $('btnNext').classList.add('ready');
+    $('btnHint').disabled = true;
+    $('btnNext').focus({ preventScroll: true });
+    renderList(); renderProgress(); renderLevels(); renderJump();
   }
 
   /* ---------- ヒント・答え ---------- */
@@ -232,19 +377,20 @@
     if (state.hintLevel === 0) {
       state.hint = mv.drop ? { cells: [], drop: mv.drop } : { cells: [mv.from] };
       state.hintLevel = 1;
-      flash(mv.drop ? 'ヒント: 持ち駒の ' + E.PN[mv.drop] + ' を使います' : 'ヒント: 青いマスの駒を動かします', 'もう一度押すと打つ場所(動かす先)も表示します。', '');
+      flash(mv.drop ? 'ヒント: 持駒の' + E.PN[mv.drop] + 'を使います' : 'ヒント: 朱色の枠の駒を動かします', 'もう一度押すと、指す場所も示します。', 'hint');
     } else {
       state.hint = mv.drop ? { cells: [mv.to], drop: mv.drop } : { cells: [mv.from, mv.to] };
-      flash('ヒント: ' + E.moveText(state.pos, mv).replace('▲', ''), '青いマスです。', '');
+      flash('ヒント: ' + E.moveText(state.pos, mv).replace('▲', ''), '朱色の枠のマスです。', 'hint');
     }
     render();
   }
 
   function onAnswer() {
-    var text = state.puzzle.line ? state.puzzle.solution.split(' ').join('　')
-      : E.principalVariation(state.start, state.puzzle.k).map(function (x) { return x.text; }).join('　');
+    var moves = state.puzzle.line ? state.puzzle.solution.split(' ')
+      : E.principalVariation(state.start, state.puzzle.k).map(function (x) { return x.text; });
     elAnswer.hidden = false;
-    elAnswer.innerHTML = '<div class="cap">正解手順(玉方は最も長く抵抗する手)</div><div class="line">' + text + '</div>';
+    elAnswer.innerHTML = '<div class="cap">正解手順 ・ 玉方はいちばん長く逃げる手</div><div class="line">' +
+      moves.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div>';
     state.gaveUp = true;
   }
 
@@ -261,47 +407,111 @@
     state.pos = state.start;
     state.left = p.k; state.sel = null; state.locked = false; state.done = false;
     state.mistakes = 0; state.last = null; state.hint = null; state.hintLevel = 0; state.gaveUp = false;
-    state.msgLock = false;
+    state.msgLock = false; state.kifu = []; state.anim = null;
     elAnswer.hidden = true; elAnswer.innerHTML = '';
-    render(); renderList();
+    elWrap.classList.remove('mated'); elStamp.classList.remove('on');
+    $('btnNext').classList.remove('ready');
+    $('btnHint').disabled = false;
+    cells.forEach(function (c) { c._pc = undefined; });
+    render(); renderKifu(); renderList(); renderTitle(); renderJump(); enterAnim();
     try { history.replaceState(null, '', '#' + p.id); } catch (e) { /* file:// など */ }
   }
 
+  function renderTitle() {
+    var a = $('vLevel'), b = $('vNo');
+    a.textContent = levelName(state.plies);
+    b.textContent = '第' + kanjiNum(state.idx + 1) + '問';
+    [a, b].forEach(function (el) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); });
+    document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | 詰将棋 333問 | U-AIM';
+  }
+
   function renderLevels() {
-    var nav = $('levels'); nav.innerHTML = '';
+    var nav = $('levels'), s = loadSolved(); nav.innerHTML = '';
     levels.forEach(function (pl) {
+      var ps = ALL.filter(function (p) { return p.plies === pl; });
+      var n = ps.filter(function (p) { return s[p.id]; }).length;
       var b = document.createElement('button');
-      b.textContent = pl + '手詰';
-      if (pl === state.plies) b.className = 'on';
-      b.onclick = function () { state.plies = pl; renderLevels(); load(0); };
+      b.type = 'button';
+      b.className = 'lv' + (pl === state.plies ? ' on' : '') + (n === ps.length ? ' done' : '');
+      b.setAttribute('aria-pressed', pl === state.plies ? 'true' : 'false');
+      b.innerHTML = '<b>' + levelName(pl) + '</b><small>' + n + ' / ' + ps.length + '</small><i style="--p:' + (100 * n / ps.length) + '%"></i>';
+      b.onclick = function () { if (state.plies === pl) return; state.plies = pl; renderLevels(); load(0); };
       nav.appendChild(b);
     });
+    var on = nav.querySelector('.on');
+    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - 24);
   }
 
   function renderList() {
     var solvedMap = loadSolved(), box = $('plist'); box.innerHTML = '';
-    list().forEach(function (p, i) {
+    var l = list(), n = 0;
+    l.forEach(function (p, i) {
       var b = document.createElement('button');
+      b.type = 'button';
       b.textContent = i + 1;
+      if (solvedMap[p.id]) n++;
       b.className = (i === state.idx ? 'cur ' : '') + (solvedMap[p.id] ? 'solved' : '');
       b.setAttribute('aria-label', '第' + (i + 1) + '問' + (solvedMap[p.id] ? ' 解答済み' : ''));
-      b.onclick = function () { load(i); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      if (i === state.idx) b.setAttribute('aria-current', 'true');
+      b.onclick = function () { load(i); window.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' }); };
       box.appendChild(b);
     });
+    $('plistSub').textContent = levelName(state.plies) + 'は全' + l.length + '問。そのうち ' + n + ' 問を解きました。朱の印が解いた問題です。';
+  }
+
+  /* 未解答の問題を、今の問題の次から探す(手数が上がっても探す) */
+  function nextUnsolved() {
+    var s = loadSolved(), cur = state.puzzle, start = ALL.indexOf(cur), i;
+    for (i = 1; i <= ALL.length; i++) {
+      var p = ALL[(start + i) % ALL.length];
+      if (!s[p.id] && p !== cur) return p;
+    }
+    return null;
+  }
+  function renderJump() {
+    var p = nextUnsolved(), b = $('btnJump');
+    if (!p) { b.hidden = true; return; }
+    var idx = ALL.filter(function (x) { return x.plies === p.plies; }).indexOf(p);
+    b.hidden = false;
+    b.innerHTML = '<span>次の未解答</span>' + levelName(p.plies) + ' 第' + (idx + 1) + '問 <span aria-hidden="true">→</span>';
+    b.onclick = function () {
+      if (state.plies !== p.plies) { state.plies = p.plies; renderLevels(); }
+      load(idx);
+    };
   }
 
   function renderProgress() {
     var s = loadSolved(), n = ALL.filter(function (p) { return s[p.id]; }).length;
-    $('progress').textContent = n + ' / ' + ALL.length + ' 問';
+    $('progress').textContent = n;
+    $('total').textContent = ALL.length;
+    $('progressBar').style.width = (100 * n / ALL.length) + '%';
   }
 
   /* ---------- 起動 ---------- */
   $('btnHint').onclick = onHint;
+  $('btnSound').onclick = function () {
+    sound = !sound;
+    try { localStorage.setItem(SOUND_KEY, sound ? '1' : '0'); } catch (e) { /* なし */ }
+    renderSound(); if (sound) koma(0.8);
+  };
+  renderSound();
   $('btnAnswer').onclick = onAnswer;
   $('btnReset').onclick = function () { load(state.idx); };
   $('btnPrev').onclick = function () { load(state.idx - 1); };
   $('btnNext').onclick = function () { load(state.idx + 1); };
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { $('promo').hidden = true; clearSel(); render(); } });
+  document.addEventListener('keydown', function (ev) {
+    var tag = (ev.target.tagName || '').toLowerCase();
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && tag !== 'input' && tag !== 'textarea' && $('promo').hidden) {
+      var k = ev.key.toLowerCase();
+      if (k === 'n') { load(state.idx + 1); return; }
+      if (k === 'p') { load(state.idx - 1); return; }
+      if (k === 'h') { onHint(); return; }
+    }
+    if (ev.key === 'Escape') {
+      if (!$('promo').hidden) closePromo();
+      clearSel(); if (state.pos) render();
+    }
+  });
 
   if (!ALL.length) { setStatus('問題が読み込めませんでした', 'puzzles.js を確認してください。', 'bad'); return; }
 

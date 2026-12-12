@@ -137,7 +137,13 @@
       c.className = cls;
       c.setAttribute('aria-label', cellLabel(i, pc) + (tgt[i] ? '(ここに指せます)' : ''));
     }
-    elBoard.classList.toggle('drop', !!(state.sel && state.sel.drop));
+    var isDrop = !!(state.sel && state.sel.drop), allEmpty = false;
+    if (isDrop) {
+      allEmpty = true;
+      for (i = 0; i < 81; i++) if (!pos.board[i] && !tgt[i]) { allEmpty = false; break; }
+    }
+    elBoard.classList.toggle('drop', isDrop);
+    elBoard.classList.toggle('drop-all', isDrop && allEmpty);
     renderHand();
     renderStatus();
     renderMeter();
@@ -175,7 +181,7 @@
     if (state.done || state.msgLock) return;
     var played = state.kifu.length;
     if (played === 0) {
-      setStatus(levelName(state.puzzle.plies) + '　第' + (state.idx + 1) + '問',
+      setStatus('<span class="nm">' + levelName(state.puzzle.plies) + '　第' + (state.idx + 1) + '問</span><span class="yt">あなたの番です</span>',
         '王手を続けて、' + state.puzzle.plies + '手で玉を詰ませてください。');
     } else {
       setStatus('あなたの番です', '残り ' + (state.puzzle.plies - played) + ' 手。王手を続けてください。');
@@ -199,6 +205,7 @@
     elKifu.innerHTML = state.kifu.map(function (k, i) {
       return '<li class="' + (i % 2 ? 'd' : 'a') + '"><small>' + (i + 1) + '</small>' + k.replace('(', '（').replace(')', '）') + '</li>';
     }).join('');
+    elKifu.scrollTop = elKifu.scrollHeight;
   }
 
   /* ---------- 駒の動き(指した駒が元の場所から滑ってくる) ---------- */
@@ -420,7 +427,7 @@
   function renderTitle() {
     var a = $('vLevel'), b = $('vNo');
     a.textContent = levelName(state.plies);
-    b.textContent = '第' + kanjiNum(state.idx + 1) + '問';
+    b.innerHTML = '第<span class="tcy">' + (state.idx + 1) + '</span>問';
     [a, b].forEach(function (el) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); });
     document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | 詰将棋 333問 | U-AIM';
   }
@@ -439,7 +446,7 @@
       nav.appendChild(b);
     });
     var on = nav.querySelector('.on');
-    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - 24);
+    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, on.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (innerWidth < 760 ? 2 : 24));
   }
 
   function renderList() {

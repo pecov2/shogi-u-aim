@@ -86,8 +86,18 @@ button:focus-visible, a:focus-visible, .cell:focus-visible {
 main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 
 /* ---------- 手数の切り替え ---------- */
+.lvrow { display: flex; align-items: stretch; gap: 14px; margin: 8px 0 14px; border-bottom: 1px solid var(--line); }
+.modes { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px; margin: 6px 0 8px; border: 1px solid var(--line-2); border-radius: 999px; }
+.mode {
+  border: 0; background: none; cursor: pointer; border-radius: 999px; padding: 6px 13px 6px 14px; white-space: nowrap;
+  font-family: var(--mincho); font-weight: 700; font-size: 15px; letter-spacing: .08em; color: var(--ink-2); transition: background .25s var(--ease), color .25s;
+}
+.mode small { font-family: var(--gothic); font-weight: 500; font-size: 11px; letter-spacing: .02em; margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; transition: color .25s; }
+.mode:hover { color: var(--ink); }
+.mode.on { background: var(--ink); color: var(--paper); }
+.mode.on small { color: rgba(241, 236, 226, .66); }
 .levels {
-  display: flex; gap: 0; margin: 8px 0 14px; border-bottom: 1px solid var(--line);
+  display: flex; gap: 0; flex: 1 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .levels::-webkit-scrollbar { display: none; }
@@ -99,7 +109,7 @@ main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 .lv small { font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
 .lv i { position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; background: var(--paper-3); }
 .lv i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--shu); }
-.lv::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ink); transform: scaleX(0); transition: transform .35s var(--ease); }
+.lv::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ink); transform: scaleX(0); transition: transform .35s var(--ease); }
 .lv:hover b { color: var(--ink); }
 .lv.on { color: var(--ink-2); }
 .lv.on b { color: var(--ink); }
@@ -203,6 +213,24 @@ main { max-width: 1380px; margin: 0 auto; padding: 0 clamp(10px, 3vw, 36px); }
 .piece.pro { color: var(--shu); }
 .piece.two { font-size: calc(var(--cell) * .28); flex-direction: column; padding-top: 20%; }
 .piece.two span { display: block; line-height: 1.04; }
+
+/* 必至の印(必至をかけた瞬間に押して、消える) */
+.hseal {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--cell) * 2.4); height: calc(var(--cell) * 3.4);
+  margin: calc(var(--cell) * -1.7) 0 0 calc(var(--cell) * -1.2); display: grid; place-items: center;
+  pointer-events: none; z-index: 5; opacity: 0; color: var(--shu);
+  border: calc(var(--cell) * .09) solid var(--shu); border-radius: 12%; background: rgba(250, 244, 233, .55);
+  box-shadow: inset 0 0 0 calc(var(--cell) * .07) rgba(250, 244, 233, .7), inset 0 0 0 calc(var(--cell) * .12) var(--shu);
+}
+.hseal span { writing-mode: vertical-rl; font-family: var(--mincho); font-weight: 800; font-size: calc(var(--cell) * 1.15); line-height: 1; letter-spacing: .04em; }
+.boardwrap.hisshi .hseal { animation: hseal 1.5s var(--ease) forwards; }
+@keyframes hseal {
+  0% { opacity: 0; transform: rotate(-12deg) scale(1.9); }
+  18% { opacity: .95; transform: rotate(-6deg) scale(.95); }
+  26% { opacity: .9; transform: rotate(-7deg) scale(1); }
+  70% { opacity: .9; transform: rotate(-7deg) scale(1); }
+  100% { opacity: 0; transform: rotate(-7deg) scale(1.04); }
+}
 
 /* 詰みの印 */
 .stamp {
@@ -360,6 +388,15 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 }
 .steps b { font-family: var(--mincho); font-weight: 800; font-size: 20px; letter-spacing: .06em; display: block; }
 .steps p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; max-width: 32em; }
+.hrule { margin: 40px 0 0; padding: 22px 0 0; border-top: 2px solid var(--ink); display: grid; gap: 10px 40px; }
+.hrule h3 { margin: 0; font-family: var(--mincho); font-weight: 800; font-size: 22px; letter-spacing: .1em; }
+.hrule h3::before { content: "必"; display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin-right: 10px; vertical-align: 2px; font-size: 15px; color: var(--shu); border: 1.5px solid var(--shu); border-radius: 3px; }
+.hrule > p { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 34em; }
+.hflow { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 0; counter-reset: h; }
+.hflow li { counter-increment: h; display: grid; grid-template-columns: 2.2em 7.5em 1fr; gap: 8px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hflow li::before { content: counter(h, cjk-ideographic); font-family: var(--mincho); font-weight: 800; color: var(--shu); font-size: 17px; }
+.hflow b { font-family: var(--mincho); font-weight: 700; }
+.hflow span { color: var(--ink-2); }
 .notes { margin: 36px 0 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
 .notes div { display: grid; grid-template-columns: 7.5em 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .notes dt { font-family: var(--mincho); font-weight: 700; }
@@ -390,6 +427,8 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 /* ---------- タブレット・PC ---------- */
 @media (min-width: 760px) {
   .steps { grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .hrule { grid-template-columns: 15em 1fr; }
+  .hrule .hflow { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
   .notes { grid-template-columns: 1fr 1fr; column-gap: 40px; }
   .plist-grid { grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); }
 }
@@ -460,7 +499,13 @@ button.primary:hover span:last-child { transform: translateX(4px); }
   .brand-t small { display: none; }
   .tprog-bar { width: 88px; }
   .family { display: none; }
-  .levels { margin: 6px -10px 12px; padding: 0 4px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); }
+  .lvrow { margin: 6px -10px 12px; gap: 6px; padding-left: 10px; }
+  .modes { margin: 6px 0 8px; padding: 3px; }
+  .mode { padding: 5px 9px; font-size: 13px; letter-spacing: .04em; }
+  .mode small { display: none; }
+  .hflow li { grid-template-columns: 1.8em 1fr; }
+  .hflow li span { grid-column: 2; }
+  .levels { margin: 0; padding: 0 4px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 52px), transparent); }
   .lv { min-width: 72px; padding: 8px 10px 10px; }
   .lv b { font-size: 15px; }
   .lv i { left: 10px; right: 10px; }
@@ -482,6 +527,7 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .stamp.on { opacity: 1; transform: translate(var(--sx, 150%), var(--sy, -80%)) rotate(-9deg) scale(.3); }
+  .boardwrap.hisshi .hseal { animation: none; opacity: 0; }
 }
 @media (min-width: 980px) and (max-height: 820px) {
   .pfoot { display: none; }

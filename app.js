@@ -1,7 +1,10 @@
 (function () {
   'use strict';
   var E = window.Shogi;
-  var ALL = window.PUZZLES || [];
+  var TS = window.PUZZLES || [], HS = window.HISSHI || [];
+  var SETS = { tsume: TS, hisshi: HS };
+  var ALL = TS; // いま選んでいる種類の問題(詰将棋 / 必至)
+  var NMATE = 2; // 必至のあと、攻方この手数以内に詰む(問題はこの条件で検証済み)
   var STORE_KEY = 'uaim.tsume.solved.v1';
   var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -10,8 +13,12 @@
   var elWrap = $('boardwrap'), elStamp = $('stamp'), elKifu = $('kifu'), elMeter = $('meter');
 
   var levels = [];
-  ALL.forEach(function (p) { if (levels.indexOf(p.plies) < 0) levels.push(p.plies); });
-  levels.sort(function (a, b) { return a - b; });
+  function setLevels() {
+    levels = [];
+    ALL.forEach(function (p) { if (levels.indexOf(p.plies) < 0) levels.push(p.plies); });
+    levels.sort(function (a, b) { return a - b; });
+  }
+  setLevels();
 
   var KN = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   function kanjiNum(n) {
@@ -20,9 +27,10 @@
     if (n < 100) return KN[(n / 10) | 0] + '十' + (n % 10 ? KN[n % 10] : '');
     return KN[(n / 100) | 0] === '一' ? '百' + (n % 100 ? kanjiNum(n % 100) : '') : KN[(n / 100) | 0] + '百' + (n % 100 ? kanjiNum(n % 100) : '');
   }
-  function levelName(pl) { return kanjiNum(pl) + '手詰'; }
+  function levelName(pl) { return kanjiNum(pl) + (state.mode === 'hisshi' ? '手必至' : '手詰'); }
 
   var state = {
+    mode: 'tsume', hstep: 0,
     plies: levels[0], idx: 0, puzzle: null, start: null, pos: null,
     left: 0, sel: null, locked: false, done: false, mistakes: 0,
     last: null, hint: null, hintLevel: 0, gaveUp: false, timer: null,
@@ -179,7 +187,21 @@
 
   function renderStatus() {
     if (state.done || state.msgLock) return;
-    var played = state.kifu.length;
+    var played = state.kifu.length, p = state.puzzle;
+    if (p.seq) {
+      if (played === 0) {
+        setStatus('<span class="nm">' + levelName(p.plies) + '　第' + (state.idx + 1) + '問</span><span class="yt">あなたの番です</span>',
+          p.n === 1 ? '王手をかけずに、玉方が何を指しても次に詰む形(必至)を作ってください。'
+            : 'まず王手。玉方が応じたら、次の一手で必至をかけてください。');
+      } else if (inHisshi()) {
+        setStatus('あなたの番です', '次の一手で必至をかけます。王手はかけません。');
+      } else if (state.left === p.k) {
+        setStatus('あなたの番です', '必至がかかっています。玉方の受けを見て、王手で ' + (2 * p.k - 1) + ' 手で詰ませてください。');
+      } else {
+        setStatus('あなたの番です', '残り ' + (2 * state.left - 1) + ' 手。王手を続けてください。');
+      }
+      return;
+    }
     if (played === 0) {
       setStatus('<span class="nm">' + levelName(state.puzzle.plies) + '　第' + (state.idx + 1) + '問</span><span class="yt">あなたの番です</span>',
         '王手を続けて、' + state.puzzle.plies + '手で玉を詰ませてください。');
@@ -189,7 +211,7 @@
   }
 
   function renderMeter() {
-    var total = state.puzzle.plies, played = state.kifu.length, html = '', i;
+    var p = state.puzzle, total = p.seq ? p.seq.length + 2 * p.k - 1 : p.plies, played = state.kifu.length, html = '', i;
     var left = Math.max(0, total - played);
     html += '<span class="lab">残り<b>' + left + '</b>手</span><span class="bars">';
     for (i = 0; i < total; i++) {
@@ -317,11 +339,76 @@
     return rectOf(cells[mv.from]);
   }
 
+  /* ---------- 必至 ---------- */
+  function inHisshi() { return !!state.puzzle.seq && state.hstep < state.puzzle.seq.length; }
+  function seqMove(i) {
+    var x = state.puzzle.seq[i];
+    return x ? { from: x[2] ? -1 : x[0], to: x[1], drop: x[2], promote: !!x[3] } : null;
+  }
+  function defOrder(np, m) {
+    var k = E.kingSq(np.board);
+    if (!m.drop) return m.from === k ? 0 : np.board[m.to] > 0 ? 1 : 2;
+    var d = Math.max(Math.abs(((m.to / 9) | 0) - ((k / 9) | 0)), Math.abs(m.to % 9 - k % 9));
+    return d <= 1 ? 3 : d <= 2 ? 4 : 5;
+  }
+  /* 間違えた手のとき、玉方の受けを1つ探して見せる(重ければあきらめる) */
+  function refute(np) {
+    var dm = E.legalDefender(np).sort(function (a, b) { return defOrder(np, a) - defOrder(np, b); }), found = null, i;
+    E.setSearch({ tt: true, budget: 150000 });
+    try {
+      for (i = 0; i < dm.length; i++) if (!E.attackerCanMate(E.applyMove(np, dm[i]), NMATE)) { found = dm[i]; break; }
+    } catch (e) { found = null; }
+    E.setSearch(null);
+    return found;
+  }
+  function playHisshi(mv) {
+    var p = state.puzzle, pos = state.pos, np = E.applyMove(pos, mv), exp = seqMove(state.hstep);
+    var first = p.n === 3 && state.hstep === 0, chk = E.givesCheck(np);
+    clearSel();
+    if (!sameMove(mv, exp)) {
+      state.mistakes++;
+      var miss = '(ミス ' + state.mistakes + ' 回)';
+      if (first && !chk) flash('まず王手をかけます', '三手必至は、王手 → 玉方の応手 → 必至 の順です' + miss + '。');
+      else if (first) flash('その王手では必至になりません', '玉方の応手のあと、受けのない形が作れません。別の王手を探してください' + miss + '。');
+      else if (chk) flash('必至は王手をかけない手です', '王手ではなく、玉方が何を指しても次に詰む形を作ります' + miss + '。');
+      else {
+        var r = refute(np);
+        flash('その手では受けがあります', (r ? '例えば ' + E.moveText(np, r).replace('(', '（').replace(')', '）') + ' と指されると詰みません。' : '玉方に受けられます。') +
+          '別の手を探してください' + miss + '。');
+      }
+      render(); shake(mv.to); return;
+    }
+    var isH = state.hstep === p.seq.length - 2; // この手で必至
+    state.hint = null; state.hintLevel = 0;
+    state.anim = { from: fromPoint(mv), to: mv.to, drop: !!mv.drop };
+    state.kifu.push(E.moveText(pos, mv));
+    state.pos = np; state.last = mv.to; state.hstep++;
+    renderKifu();
+    komaLater(1);
+    state.locked = true; state.msgLock = true;
+    if (isH) {
+      setStatus('必至です', '玉方は何を指しても、次に詰みます。いちばん長く粘る手を指してきます…', 'ok');
+      elWrap.classList.remove('hisshi'); void elWrap.offsetWidth; elWrap.classList.add('hisshi');
+    } else setStatus('玉方が考えています…', '', '');
+    render();
+    state.timer = setTimeout(function () {
+      var dmv = seqMove(state.hstep);
+      state.anim = { from: { x: rectOf(cells[dmv.to]).x, y: elBoard.getBoundingClientRect().top - 30 }, to: dmv.to, drop: !!dmv.drop };
+      if (!dmv.drop) state.anim.from = rectOf(cells[dmv.from]);
+      state.kifu.push(E.moveText(np, dmv));
+      state.pos = E.applyMove(np, dmv);
+      state.last = dmv.to; state.hstep++;
+      state.locked = false; state.msgLock = false;
+      renderKifu(); render(); komaLater(0.7);
+    }, isH ? 1100 : 560);
+  }
+
   function playAttacker(mv) {
+    if (inHisshi()) { playHisshi(mv); return; }
     var pos = state.pos, np = E.applyMove(pos, mv);
     clearSel();
     if (!E.givesCheck(np)) {
-      flash('王手になっていません', '詰将棋では、毎手かならず王手をかけます。');
+      flash('王手になっていません', state.puzzle.seq ? '必至のあとは、王手をかけて詰ませます。' : '詰将棋では、毎手かならず王手をかけます。');
       render(); shake(mv.to); return;
     }
     if (mv.drop === 1 && E.legalDefender(np).length === 0) {
@@ -365,6 +452,7 @@
   function solved() {
     state.done = true;
     if (!state.gaveUp) saveSolved(state.puzzle.id);
+    elWrap.classList.remove('hisshi');
     var msg = state.gaveUp ? '答えを見て詰ませました' : (state.mistakes === 0 ? 'ノーミスで正解です' : '正解です(ミス ' + state.mistakes + ' 回)');
     setStatus('詰み。' + msg, levelName(state.puzzle.plies) + ' 第' + (state.idx + 1) + '問を解きました。', 'ok');
     renderMeter();
@@ -380,7 +468,7 @@
   /* ---------- ヒント・答え ---------- */
   function onHint() {
     if (state.done || state.locked) return;
-    var mv = useLine(state.left - 1) ? lineMove(2 * (state.puzzle.k - state.left)) : (E.winningMoves(state.pos, state.left)[0]);
+    var mv = inHisshi() ? seqMove(state.hstep) : useLine(state.left - 1) ? lineMove(2 * (state.puzzle.k - state.left)) : (E.winningMoves(state.pos, state.left)[0]);
     if (!mv) return;
     clearSel();
     if (state.hintLevel === 0) {
@@ -395,10 +483,10 @@
   }
 
   function onAnswer() {
-    var moves = state.puzzle.line ? state.puzzle.solution.split(' ')
+    var moves = (state.puzzle.line || state.puzzle.seq) ? state.puzzle.solution.split(' ')
       : E.principalVariation(state.start, state.puzzle.k).map(function (x) { return x.text; });
     elAnswer.hidden = false;
-    elAnswer.innerHTML = '<div class="cap">正解手順 ・ 玉方はいちばん長く逃げる手</div><div class="line">' +
+    elAnswer.innerHTML = '<div class="cap">正解手順 ・ 玉方は' + (state.puzzle.seq ? '必至のあと、いちばん長く粘る手' : 'いちばん長く逃げる手') + '</div><div class="line">' +
       moves.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</div>';
     state.gaveUp = true;
   }
@@ -415,6 +503,7 @@
     state.start = E.fromSfen(p.sfen);
     state.pos = state.start;
     state.left = p.k; state.sel = null; state.locked = false; state.done = false;
+    state.hstep = 0; elWrap.classList.remove('hisshi');
     state.mistakes = 0; state.last = null; state.hint = null; state.hintLevel = 0; state.gaveUp = false;
     state.msgLock = false; state.kifu = []; state.anim = null;
     elAnswer.hidden = true; elAnswer.innerHTML = '';
@@ -431,8 +520,30 @@
     a.textContent = levelName(state.plies);
     b.innerHTML = '第<span class="tcy">' + (state.idx + 1) + '</span>問';
     [a, b].forEach(function (el) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); });
-    document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | 詰将棋 ' + ALL.length + '問 | U-AIM';
+    document.title = levelName(state.plies) + ' 第' + (state.idx + 1) + '問 | ' + (state.mode === 'hisshi' ? '必至 ' : '詰将棋 ') + ALL.length + '問 | U-AIM';
   }
+
+  function setMode(m) {
+    if (!SETS[m] || !SETS[m].length) return;
+    state.mode = m; ALL = SETS[m]; setLevels();
+    if (levels.indexOf(state.plies) < 0) state.plies = levels[0];
+    document.body.classList.toggle('m-hisshi', m === 'hisshi');
+    $('defNote').textContent = m === 'hisshi' ? '受けや合駒に使います' : '合駒に使います';
+  }
+  function renderModes() {
+    [].forEach.call(document.querySelectorAll('.mode'), function (b) {
+      var on = b.dataset.mode === state.mode;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  [].forEach.call(document.querySelectorAll('.mode'), function (b) {
+    if (!SETS[b.dataset.mode].length) { b.hidden = true; return; }
+    b.onclick = function () {
+      if (state.mode === b.dataset.mode) return;
+      setMode(b.dataset.mode); state.plies = levels[0];
+      renderModes(); renderLevels(); renderProgress(); load(0);
+    };
+  });
 
   function renderLevels() {
     var nav = $('levels'), s = loadSolved(); nav.innerHTML = '';
@@ -453,7 +564,8 @@
   }
 
   function renderCounts() {
-    [].forEach.call(document.querySelectorAll('.n-all'), function (el) { el.textContent = ALL.length; });
+    [].forEach.call(document.querySelectorAll('.n-all'), function (el) { el.textContent = TS.length; });
+    [].forEach.call(document.querySelectorAll('.n-hs'), function (el) { el.textContent = HS.length; });
   }
 
   function renderList() {
@@ -530,9 +642,10 @@
     }
   });
 
-  if (!ALL.length) { setStatus('問題が読み込めませんでした', 'puzzles.js を確認してください。', 'bad'); return; }
+  if (!TS.length && !HS.length) { setStatus('問題が読み込めませんでした', 'puzzles.js を確認してください。', 'bad'); return; }
 
   var h = (location.hash || '').replace('#', ''), startIdx = 0;
+  setMode(HS.some(function (p) { return p.id === h; }) || !TS.length ? 'hisshi' : 'tsume');
   ALL.forEach(function (p) { if (p.id === h) { state.plies = p.plies; startIdx = list().indexOf(p); } });
-  renderCounts(); renderLevels(); renderProgress(); load(startIdx);
+  renderCounts(); renderModes(); renderLevels(); renderProgress(); load(startIdx);
 })();

@@ -193,9 +193,11 @@
       if (played === 0) {
         setStatus('<span class="nm">' + levelName(p.plies) + '　第' + (state.idx + 1) + '問</span><span class="yt">あなたの番です</span>',
           p.n === 1 ? '玉方がどう受けても次に詰む形(必至)を、一手で作ってください。'
-            : 'あなた → 玉方 → あなた の3手で、必至をかけてください。');
+            : p.n === 3 ? 'あなた → 玉方 → あなた の3手で、必至をかけてください。'
+            : '王手で玉を追い、' + p.n + '手目で必至をかけてください。');
       } else if (inHisshi()) {
-        setStatus('あなたの番です', '次の一手で必至をかけます。');
+        var toH = p.seq.length - 2 - state.hstep;
+        setStatus('あなたの番です', toH ? '必至まで、あと ' + (toH + 1) + ' 手。王手で迫ってください。' : '次の一手で必至をかけます。');
       } else if (state.left === p.k) {
         setStatus('あなたの番です', '必至がかかっています。玉方の受けを見て、王手で ' + (2 * p.k - 1) + ' 手で詰ませてください。');
       } else {
@@ -368,12 +370,13 @@
   }
   function playHisshi(mv) {
     var p = state.puzzle, pos = state.pos, np = E.applyMove(pos, mv), exp = seqMove(state.hstep);
-    var first = p.n === 3 && state.hstep === 0;
+    var first = state.hstep < p.seq.length - 2; // 必至より前の手
     clearSel();
     if (!sameMove(mv, exp)) {
       state.mistakes++;
       var miss = '(ミス ' + state.mistakes + ' 回)';
-      if (first) flash('その手では必至まで届きません', '玉方の応手のあと、受けのない形が作れません。別の手を探してください' + miss + '。');
+      if (first && p.n >= 5 && !E.givesCheck(np)) flash('王手になっていません', '必至をかける手までは、王手で玉を追います' + miss + '。');
+      else if (first) flash('その手では必至まで届きません', '玉方の応手のあと、受けのない形が作れません。別の手を探してください' + miss + '。');
       else {
         var r = refute(np);
         flash('その手では受けがあります', (r ? '例えば ' + E.moveText(np, r).replace('(', '（').replace(')', '）') + ' と受けられます。' : '玉方に受けられます。') +

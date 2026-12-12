@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>詰将棋 388問・必至 67問 | 1手詰から13手詰、必至問題も遊べる | U-AIM</title>
-<meta name="description" content="1手詰から13手詰までの詰将棋388問と、1手・3手の必至問題67問をブラウザで遊べます。全問ソルバーで検証済み。登録なし・無料で、解いた問題は端末に記録されます。">
+<title>詰将棋 388問・必至 105問 | 1手詰から13手詰、必至問題も遊べる | U-AIM</title>
+<meta name="description" content="1手詰から13手詰までの詰将棋388問と、1手から11手の必至問題105問をブラウザで遊べます。全問ソルバーで検証済み。登録なし・無料で、解いた問題は端末に記録されます。">
 <meta name="google-site-verification" content="je_pc231iBQYWUbg4uSlQ4kXUlQir4-WV-FEVbzVlks">
 <link rel="canonical" href="https://shogi.u-aim.com/">
 <meta name="theme-color" content="#f1ece2">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="U-AIM 詰将棋">
-<meta property="og:title" content="詰将棋 388問・必至 67問 | 1手詰から13手詰まで">
+<meta property="og:title" content="詰将棋 388問・必至 105問 | 1手詰から13手詰まで">
 <meta property="og:description" content="ブラウザで遊べる詰将棋と必至問題。全問ソルバーで検証済み。">
 <meta property="og:url" content="https://shogi.u-aim.com/">
 <meta property="og:image" content="https://shogi.u-aim.com/og.jpg?v=388">
@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"詰将棋 388問・必至 67問","url":"https://shogi.u-aim.com/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"1手詰から13手詰までの詰将棋388問と、1手・3手の必至問題67問。全問ソルバーで検証済み。"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"詰将棋 388問・必至 105問","url":"https://shogi.u-aim.com/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"1手詰から13手詰までの詰将棋388問と、1手から11手の必至問題105問。全問ソルバーで検証済み。"}</script>
 </head>
 <body>
 <a class="skip" href="#board">盤へ移動</a>
@@ -44,7 +44,7 @@
   <div class="lvrow">
     <div class="modes" role="group" aria-label="問題の種類">
       <button type="button" class="mode" data-mode="tsume" aria-pressed="true">詰将棋<small class="n-all">388</small></button>
-      <button type="button" class="mode" data-mode="hisshi" aria-pressed="false">必至<small class="n-hs">67</small></button>
+      <button type="button" class="mode" data-mode="hisshi" aria-pressed="false">必至<small class="n-hs">105</small></button>
     </div>
     <nav class="levels" id="levels" aria-label="手数を選ぶ"></nav>
   </div>
@@ -138,7 +138,7 @@
       <h3>必至問題</h3>
       <p>必至は、玉方が<strong>どう受けても次に詰む</strong>状態にする手です。王手の必至も、王手でない必至もあります。上の切り替えで「必至」を選ぶと遊べます。</p>
       <ol class="hflow">
-        <li><b>必至をかける</b><span>一手必至は最初の一手で。三手必至は、あなた → 玉方 → あなたの3手で必至にします。</span></li>
+        <li><b>必至をかける</b><span>一手必至は最初の一手で。三手必至は、あなた → 玉方 → あなたの3手で必至にします。五手以上は、王手で玉を追いながら最後の手で必至をかけます。</span></li>
         <li><b>玉方が粘る</b><span>玉方は逃げる・駒を取る・駒を打つなど、いちばん長く粘る手を自動で指します。</span></li>
         <li><b>詰ませる</b><span>あとは王手を続けて詰ませれば正解です(三手詰まで)。</span></li>
       </ol>
@@ -147,7 +147,7 @@
       <div><dt>反則</dt><dd>二歩、行き所のない駒、<strong>打ち歩詰め</strong>は指せません。</dd></div>
       <div><dt>玉方の持駒</dt><dd>盤とあなたの持駒にない駒は、すべて玉方が持っています。</dd></div>
       <div><dt>記録</dt><dd>解いた問題はこの端末のブラウザに保存されます。登録はいりません。</dd></div>
-      <div><dt>問題</dt><dd>詰将棋<span class="n-all">388</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。必至<span class="n-hs">67</span>問も、王手の手を含めて正解の攻め手がひとつだけ(別の必至がないことを九手詰まで調べています)で、玉方のどの受け(逃げ・駒取り・合駒)にも詰みがあることを確かめています。</dd></div>
+      <div><dt>問題</dt><dd>詰将棋<span class="n-all">388</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。必至<span class="n-hs">105</span>問も、王手の手を含めて正解の攻め手がひとつだけ(別の必至がないことを九手詰まで調べています)で、玉方のどの受け(逃げ・駒取り・合駒)にも詰みがあることを確かめています。五手以上の必至は、途中の王手もそれぞれひとつだけで、玉方は必至までいちばん長く粘る手を指します。</dd></div>
     </dl>
   </section>
 </main>

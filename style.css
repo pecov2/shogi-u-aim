@@ -576,3 +576,15 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 .mlink:hover { color: var(--ink); background: var(--paper-3); }
 .kgo-list.plain span::before, .kgo-list.plain span::after { content: none; }
 @media (max-width: 759px) { .mlink { padding: 5px 9px; font-size: 13px; letter-spacing: .04em; } .mlink small { display: none; } }
+
+/* ---------- スマホ・タブレット: 「前へ/次の問題」を画面の下に固定して、盤を見たまま親指で押せるようにする ---------- */
+@media (max-width: 979.98px) {
+  .nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    padding: 10px max(14px, calc((100vw - (var(--cell) * 9 + 52px)) / 2)) calc(10px + env(safe-area-inset-bottom));
+    background: rgba(241, 236, 226, .92); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .nav button { padding-top: 12px; padding-bottom: 12px; }
+  .foot { padding-bottom: calc(28px + 70px + env(safe-area-inset-bottom)); }
+}

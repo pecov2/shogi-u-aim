@@ -379,6 +379,24 @@ button.primary:hover span:last-child { transform: translateX(4px); }
   background: var(--shu); color: #fff5ea; font-size: 9px; line-height: 14px; font-weight: 800; transform: rotate(-6deg);
 }
 .plist-grid button.cur { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.plist-grid button.new::before { content: "新"; position: absolute; left: 4px; bottom: 3px; font-size: 9px; line-height: 1; font-weight: 800; color: var(--shu); }
+.plist-grid button.cur.new::before { color: #f4b6a6; }
+
+/* 今日の新作(毎日の自動追加) */
+.shinsaku { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; overflow-x: auto; scrollbar-width: none; }
+.shinsaku[hidden] { display: none; }
+.shinsaku::-webkit-scrollbar { display: none; }
+.ss-h { flex: none; font-family: var(--mincho); font-weight: 800; font-size: 14px; letter-spacing: .1em; color: var(--shu);
+  padding: 4px 10px 3px; border: 1px solid var(--shu); border-radius: 3px; background: var(--shu-soft); }
+.ss-list { display: flex; gap: 6px; flex: none; }
+.ss-list button { flex: none; font-family: var(--gothic); font-size: 12px; color: var(--ink-2); padding: 6px 12px 5px; border: 1px solid var(--line-2);
+  border-radius: 999px; background: transparent; cursor: pointer; font-variant-numeric: tabular-nums; transition: border-color .15s, color .15s, background-color .15s; }
+.ss-list button b { font-family: var(--mincho); font-weight: 700; font-size: 13px; margin-right: 4px; }
+.ss-list button:hover { border-color: var(--ink); color: var(--ink); }
+.ss-list button.solved { background: var(--paper-2); }
+.ss-list button.solved::after { content: "詰"; display: inline-block; margin-left: 6px; width: 14px; height: 14px; border-radius: 3px; background: var(--shu);
+  color: #fff5ea; font-size: 9px; line-height: 14px; font-weight: 800; text-align: center; transform: rotate(-6deg); }
+.ss-list button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 .rules { margin-top: 80px; padding-top: 28px; border-top: 1px solid var(--line); }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; counter-reset: s; }

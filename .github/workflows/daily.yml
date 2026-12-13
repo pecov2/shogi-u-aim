@@ -1,0 +1,49 @@
+# 毎日 日本時間の朝5時ごろに詰将棋の問題を10問ほど足して公開する(tools/daily/run.sh)。
+# 検証で足せる問題がなかった日や、どこかでおかしいところが見つかった日は何も変えない。
+# Actions のページの「Run workflow」で手動でも動かせる。
+name: 毎日の新作
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily
+  cancel-in-progress: false
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 問題を作って確かめて足す
+        id: add
+        run: |
+          set +e
+          bash tools/daily/run.sh
+          c=$?
+          set -e
+          if [ $c -eq 3 ]; then echo "今日は足せる問題がなかった"; echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ $c -ne 0 ]; then echo "途中で失敗したので何も足さない"; exit $c; fi
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+      - name: 全問の盤面チェック
+        if: steps.add.outputs.changed == 'yes'
+        run: node tools/daily/sanity.js | tail -1 | grep -qx 'bad 0'
+      - name: 問題数の表示と og 画像を更新
+        if: steps.add.outputs.changed == 'yes'
+        run: |
+          pip install --quiet pillow
+          c=$(node tools/daily/counts.js)
+          python3 tools/og/og.py "$c" tools/og/base.jpg og.jpg
+      - name: 公開
+        if: steps.add.outputs.changed == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add puzzles.js index.html og.jpg
+          git commit -m "今日の新作 $(TZ=Asia/Tokyo date +%F)"
+          git push

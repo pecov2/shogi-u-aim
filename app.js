@@ -582,8 +582,8 @@
       b.type = 'button';
       b.textContent = i + 1;
       if (solvedMap[p.id]) n++;
-      b.className = (i === state.idx ? 'cur ' : '') + (solvedMap[p.id] ? 'solved' : '');
-      b.setAttribute('aria-label', '第' + (i + 1) + '問' + (solvedMap[p.id] ? ' 解答済み' : ''));
+      b.className = (i === state.idx ? 'cur ' : '') + (solvedMap[p.id] ? 'solved ' : '') + (isNew(p) ? 'new' : '');
+      b.setAttribute('aria-label', '第' + (i + 1) + '問' + (isNew(p) ? ' 新作' : '') + (solvedMap[p.id] ? ' 解答済み' : ''));
       if (i === state.idx) b.setAttribute('aria-current', 'true');
       b.onclick = function () { load(i); window.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' }); };
       box.appendChild(b);
@@ -595,6 +595,32 @@
     $('pfLabel').textContent = levelName(state.plies) + 'の進み具合';
     $('pfDone').textContent = n; $('pfAll').textContent = l.length;
     $('pfBar').style.width = (100 * n / l.length) + '%';
+    renderShinsaku();
+  }
+
+  /* 毎日の自動追加(tools/daily)で足した問題には added(日本時間の日付)がある。
+     一番新しい日付の問題を「今日の新作」として盤の上に並べる。その日でなければ日付を出す */
+  var NEWEST = '';
+  TS.forEach(function (p) { if (p.added && p.added > NEWEST) NEWEST = p.added; });
+  function isNew(p) { return !!NEWEST && p.added === NEWEST; }
+  function todayJST() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
+  function renderShinsaku() {
+    var box = $('shinsaku'); if (!box) return;
+    var ps = state.mode === 'tsume' ? TS.filter(isNew) : [];
+    box.hidden = !ps.length; if (!ps.length) return;
+    var d = NEWEST.split('-');
+    $('ssH').textContent = NEWEST === todayJST() ? '今日の新作' : '新作 ' + (+d[1]) + '月' + (+d[2]) + '日';
+    var s = loadSolved(), lst = $('ssList'); lst.innerHTML = '';
+    ps.forEach(function (p) {
+      var no = TS.filter(function (x) { return x.plies === p.plies; }).indexOf(p) + 1;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = (state.puzzle === p ? 'on ' : '') + (s[p.id] ? 'solved' : '');
+      b.innerHTML = '<b>' + kanjiNum(p.plies) + '手詰</b>第' + no + '問';
+      if (state.puzzle === p) b.setAttribute('aria-current', 'true');
+      b.onclick = function () { openById(p.id); };
+      lst.appendChild(b);
+    });
   }
 
   /* 未解答の問題を、今の問題の次から探す(手数が上がっても探す) */
@@ -659,8 +685,7 @@
   renderCounts(); renderModes(); renderLevels(); renderProgress(); load(startIdx);
 
   // アドレス欄で #m3-1 や #h1-6 に書き換えたときも、その問題を開く
-  window.addEventListener('hashchange', function () {
-    var id = (location.hash || '').replace('#', '');
+  function openById(id) {
     var cur = state.puzzle || list()[state.idx];
     if (cur && cur.id === id) return;
     var m = HS.some(function (p) { return p.id === id; }) ? 'hisshi' : TS.some(function (p) { return p.id === id; }) ? 'tsume' : null;
@@ -669,5 +694,6 @@
     ALL.forEach(function (p) { if (p.id === id) state.plies = p.plies; });
     var i = 0; list().forEach(function (p, j) { if (p.id === id) i = j; });
     renderModes(); renderLevels(); renderProgress(); load(i);
-  });
+  }
+  window.addEventListener('hashchange', function () { openById((location.hash || '').replace('#', '')); });
 })();

@@ -588,6 +588,9 @@
       b.onclick = function () { load(i); window.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' }); };
       box.appendChild(b);
     });
+    /* 問題が多いので一覧は枠の中でスクロールする。今の問題が見える位置に合わせる */
+    var curB = box.querySelector('.cur');
+    if (curB) box.scrollTop = Math.max(0, curB.offsetTop - box.clientHeight / 2 + curB.offsetHeight / 2);
     $('plistSub').textContent = levelName(state.plies) + 'は全' + l.length + '問。そのうち ' + n + ' 問を解きました。朱の印が解いた問題です。';
     $('pfLabel').textContent = levelName(state.plies) + 'の進み具合';
     $('pfDone').textContent = n; $('pfAll').textContent = l.length;

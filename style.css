@@ -365,7 +365,8 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 .sec-sub { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
 
 .plist { margin-top: 72px; padding-top: 28px; border-top: 1px solid var(--line); }
-.plist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+.plist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; position: relative;
+  max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 4px 0; }
 .plist-grid button {
   aspect-ratio: 1 / 1; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 252, 245, .4);
   cursor: pointer; font-family: var(--mincho); font-weight: 700; font-size: 15px; position: relative;

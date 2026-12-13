@@ -1,0 +1,10 @@
+/* 受けの手筋ページだけの追加。土台は ../style.css */
+a.mode { text-decoration: none; display: inline-flex; align-items: baseline; }
+.m-uke .tray-def { min-height: calc(var(--cell) * .9); }
+.hand.ro .hpiece { cursor: default; }
+.hand.ro .hpiece:hover { translate: none; }
+.hand.ro .hpiece .n { right: auto; left: -6px; }
+@media (min-width: 1180px) {
+  .m-uke .tray-def .hand { flex-direction: column; flex: none; gap: 8px; }
+  .m-uke .tray-def { justify-content: flex-start; }
+}

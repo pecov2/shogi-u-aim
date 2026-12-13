@@ -47,6 +47,7 @@
     <div class="modes" role="group" aria-label="問題の種類">
       <button type="button" class="mode" data-mode="tsume" aria-pressed="true">詰将棋<small class="n-all">7974</small></button>
       <button type="button" class="mode" data-mode="hisshi" aria-pressed="false">必至<small class="n-hs">157</small></button>
+      <a class="mlink" href="uke/">受け<small>204</small></a>
     </div>
     <nav class="levels" id="levels" aria-label="手数を選ぶ"></nav>
   </div>
@@ -156,9 +157,20 @@
       <div><dt>問題</dt><dd>詰将棋<span class="n-all">7974</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。必至<span class="n-hs">157</span>問も、王手の手を含めて正解の攻め手がひとつだけ(別の必至がないことを九手詰まで調べています)で、玉方のどの受け(逃げ・駒取り・合駒)にも詰みがあることを確かめています。五手以上の必至は、途中の王手もそれぞれひとつだけで、玉方は必至までいちばん長く粘る手を指します。</dd></div>
     </dl>
   </section>
-  <section class="kgo" aria-labelledby="kgoH">
+  <section class="kgo" aria-labelledby="ukeH">
     <div class="sec-h">
       <span class="sec-no" aria-hidden="true">参</span>
+      <h2 id="ukeH">受けの手筋</h2>
+      <p class="sec-sub">今度はあなたが玉の側。王手や詰めろをかけられた局面で、詰みを逃れる受けをひとつ見つける問題(逃れ将棋)です。</p>
+    </div>
+    <a class="kgo-card" href="uke/">
+      <span class="kgo-list plain" aria-hidden="true"><span>一手受け</span><span>三手受け</span><span>全204問</span></span>
+      <span class="kgo-go">受けの問題を解く<span aria-hidden="true">→</span></span>
+    </a>
+  </section>
+  <section class="kgo" aria-labelledby="kgoH">
+    <div class="sec-h">
+      <span class="sec-no" aria-hidden="true">肆</span>
       <h2 id="kgoH">将棋の格言</h2>
       <p class="sec-sub">指し手に迷ったときの、先人の知恵。48の格言を意味と使いどころで解説しています。</p>
     </div>
@@ -173,6 +185,7 @@
   <p class="foot-big" aria-hidden="true"><span>一手、</span><span>また一手。</span></p>
   <div class="foot-row">
     <nav class="foot-links" aria-label="U-AIMのサイト">
+      <a href="uke/">受けの手筋</a>
       <a href="kakugen/">将棋の格言</a>
       <a href="https://u-aim.com/">U-AIM</a>
       <a href="https://aim.u-aim.com/">AIM UNIVERSITY</a>

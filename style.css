@@ -566,3 +566,13 @@ button.primary:hover span:last-child { transform: translateX(4px); }
 .kgo-card:hover .kgo-go { background: var(--ink); color: var(--paper); }
 .kgo-card:hover .kgo-go span { transform: translateX(4px); }
 @media (max-width: 759px) { .kgo { margin-top: 56px; } .kgo-list { flex-direction: column; } }
+
+/* ---------- 受けの手筋への案内(モード切り替えの横のリンク) ---------- */
+.mlink {
+  border-radius: 999px; padding: 6px 13px 6px 14px; white-space: nowrap; text-decoration: none;
+  font-family: var(--mincho); font-weight: 700; font-size: 15px; letter-spacing: .08em; color: var(--ink-2); transition: background .25s var(--ease), color .25s;
+}
+.mlink small { font-family: var(--gothic); font-weight: 500; font-size: 11px; letter-spacing: .02em; margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mlink:hover { color: var(--ink); background: var(--paper-3); }
+.kgo-list.plain span::before, .kgo-list.plain span::after { content: none; }
+@media (max-width: 759px) { .mlink { padding: 5px 9px; font-size: 13px; letter-spacing: .04em; } .mlink small { display: none; } }

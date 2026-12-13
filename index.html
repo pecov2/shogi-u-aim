@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>詰将棋 8,428問・必至 157問 | 1手詰から17手詰、必至問題も遊べる | U-AIM</title>
-<meta name="description" content="1手詰から17手詰までの詰将棋8,428問と、1手から11手の必至問題157問をブラウザで遊べます。全問ソルバーで検証済み。登録なし・無料で、解いた問題は端末に記録されます。">
+<title>詰将棋 7,281問・必至 157問 | 1手詰から17手詰、必至問題も遊べる | U-AIM</title>
+<meta name="description" content="1手詰から17手詰までの詰将棋7,281問と、1手から11手の必至問題157問をブラウザで遊べます。全問ソルバーで検証済み。登録なし・無料で、解いた問題は端末に記録されます。">
 <meta name="google-site-verification" content="je_pc231iBQYWUbg4uSlQ4kXUlQir4-WV-FEVbzVlks">
 <link rel="canonical" href="https://shogi.u-aim.com/">
 <meta name="theme-color" content="#f1ece2">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="U-AIM 詰将棋">
-<meta property="og:title" content="詰将棋 8,428問・必至 157問 | 1手詰から17手詰まで">
+<meta property="og:title" content="詰将棋 7,281問・必至 157問 | 1手詰から17手詰まで">
 <meta property="og:description" content="ブラウザで遊べる詰将棋と必至問題。全問ソルバーで検証済み。">
 <meta property="og:url" content="https://shogi.u-aim.com/">
-<meta property="og:image" content="https://shogi.u-aim.com/og.jpg?v=8428">
+<meta property="og:image" content="https://shogi.u-aim.com/og.jpg?v=7281">
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css?v=20261213b">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"U-AIM 詰将棋","alternateName":["shogi.u-aim.com"],"url":"https://shogi.u-aim.com/"}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"詰将棋 8,428問・必至 157問","url":"https://shogi.u-aim.com/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"1手詰から17手詰までの詰将棋8,428問と、1手から11手の必至問題157問。全問ソルバーで検証済み。"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"詰将棋 7,281問・必至 157問","url":"https://shogi.u-aim.com/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"1手詰から17手詰までの詰将棋7,281問と、1手から11手の必至問題157問。全問ソルバーで検証済み。"}</script>
 </head>
 <body>
 <a class="skip" href="#board">盤へ移動</a>
@@ -32,10 +32,10 @@
 <header class="top">
   <a class="brand" href="./" aria-label="詰将棋 トップ">
     <span class="seal" aria-hidden="true">詰</span>
-    <span class="brand-t"><b>詰将棋</b><small>Tsume Shogi · <span class="n-all">8428</span></small></span>
+    <span class="brand-t"><b>詰将棋</b><small>Tsume Shogi · <span class="n-all">7281</span></small></span>
   </a>
   <div class="tprog">
-    <span class="tprog-n">解いた問題 <b id="progress">0</b>／<span id="total">8428</span></span>
+    <span class="tprog-n">解いた問題 <b id="progress">0</b>／<span id="total">7281</span></span>
     <span class="tprog-bar" aria-hidden="true"><i id="progressBar"></i></span>
   </div>
   <button class="snd" id="btnSound" type="button" aria-pressed="true"><i aria-hidden="true"><b></b><b></b><b></b></i>駒音</button>
@@ -45,7 +45,7 @@
 <main>
   <div class="lvrow">
     <div class="modes" role="group" aria-label="問題の種類">
-      <button type="button" class="mode" data-mode="tsume" aria-pressed="true">詰将棋<small class="n-all">8428</small></button>
+      <button type="button" class="mode" data-mode="tsume" aria-pressed="true">詰将棋<small class="n-all">7281</small></button>
       <button type="button" class="mode" data-mode="hisshi" aria-pressed="false">必至<small class="n-hs">157</small></button>
       <a class="mlink" href="uke/">受け<small>204</small></a>
     </div>
@@ -154,7 +154,7 @@
       <div><dt>反則</dt><dd>二歩、行き所のない駒、<strong>打ち歩詰め</strong>は指せません。</dd></div>
       <div><dt>玉方の持駒</dt><dd>盤とあなたの持駒にない駒は、すべて玉方が持っています。</dd></div>
       <div><dt>記録</dt><dd>解いた問題はこの端末のブラウザに保存されます。登録はいりません。</dd></div>
-      <div><dt>問題</dt><dd>詰将棋<span class="n-all">8428</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。必至<span class="n-hs">157</span>問も、王手の手を含めて正解の攻め手がひとつだけ(別の必至がないことを九手詰まで調べています)で、玉方のどの受け(逃げ・駒取り・合駒)にも詰みがあることを確かめています。五手以上の必至は、途中の王手もそれぞれひとつだけで、玉方は必至までいちばん長く粘る手を指します。</dd></div>
+      <div><dt>問題</dt><dd>詰将棋<span class="n-all">7281</span>問すべてをソルバーで調べ、余詰(別の詰み筋)がないことを確かめています。手順や形がほとんど同じ問題は1問にまとめ、玉の位置(隅・端・中段・入玉形)や手筋(捨て駒・合駒・両王手・空き王手・不成など)がいろいろになるよう選んでいます。必至<span class="n-hs">157</span>問も、王手の手を含めて正解の攻め手がひとつだけ(別の必至がないことを九手詰まで調べています)で、玉方のどの受け(逃げ・駒取り・合駒)にも詰みがあることを確かめています。五手以上の必至は、途中の王手もそれぞれひとつだけで、玉方は必至までいちばん長く粘る手を指します。</dd></div>
     </dl>
   </section>
   <section class="kgo" aria-labelledby="ukeH">
@@ -210,6 +210,7 @@
 <script src="ads.js"></script>
 <script src="shogi.js"></script>
 <script src="puzzles.js"></script>
+<script src="alias.js"></script>
 <script src="hisshi.js"></script>
 <script src="app.js"></script>
 </body>

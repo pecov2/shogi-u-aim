@@ -1,34 +1,42 @@
 // 毎日の自動追加: verify.js を通った候補から手数ごとに決まった数だけ選び、puzzles.js に足す。
 // usage: node add.js YYYY-MM-DD ok.jsonl ...
-// 選び方は一括追加(mergeT.js)と同じ: 盤面チェック(sanity)、出題時の探索が速い(tA,tD<=1500ms, tH<=8000ms)、
-//   既存の問題から3マス未満の違い(左右反転を含む)は除く、玉方の同じ長さの応手が少なく駒の少ない順。
+// 選び方: 盤面チェック(sanity)、出題時の探索が速い(tA,tD<=1500ms, tH<=8000ms)、
+//   既存の問題と似ているもの(tools/variety/feat.js の similar: 手順の形が同じ・後半の手順が同じ・玉から見た盤面の違いが2〜3か所以内。
+//   平行移動と左右反転も同じとみなす)は除く。少ない種類(玉の位置・手筋)の問題を先に選び、同じなら玉方の同じ長さの応手が少なく駒の少ない順。
+// 番号は整理で消した番号(alias.js)とも重ならないようにする。
 // 足した問題には added に日付(日本時間)を入れる。サイトはこの日付で「今日の新作」を出す。
 // どこかでおかしいところが見つかったら puzzles.js は書き換えずに 1 で終わる。足せる問題がなければ 3 で終わる。
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..'), OUT = path.join(ROOT, 'puzzles.js');
 const E = require(path.join(ROOT, 'shogi.js')); const check = require('./sanity.js');
+const F = require(path.join(ROOT, 'tools', 'variety', 'feat.js'));
 global.window = {}; require(OUT); const EX = window.PUZZLES;
+const AP = path.join(ROOT, 'alias.js'); if (fs.existsSync(AP)) require(AP); const ALIAS = window.PUZZLE_ALIAS || {};
 const QUOTA = { 1: 2, 3: 2, 5: 2, 7: 2, 9: 1, 11: 1, 13: 1, 15: 1 };
 const date = process.argv[2]; if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) { console.error('日付がおかしい', date); process.exit(1); }
 if (EX.some(p => p.added === date)) { console.error(date + ' の分はもう足してある'); process.exit(3); }
-const bo = s => { const p = E.fromSfen(s); return { b: Array.from(p.board), h: Array.from(p.hand[0]) }; };
-const mir = x => { const b = new Array(81); for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) b[r * 9 + c] = x.b[r * 9 + 8 - c]; return { b, h: x.h }; };
-const dist = (a, b) => { let d = 0; for (let i = 0; i < 81; i++) if (a.b[i] !== b.b[i]) { d++; if (d >= 3) return d; } for (let t = 1; t <= 7; t++) d += Math.abs(a.h[t] - b.h[t]); return d; };
-const kkey = x => { const k = x.b.indexOf(-8); const r = (k / 9) | 0, c = k % 9; return r * 9 + Math.min(c, 8 - c); };
-const pools = {}; const add = x => { const k = kkey(x); (pools[k] = pools[k] || []).push(x); };
-const near = x => { const xm = mir(x); for (const y of pools[kkey(x)] || []) if (dist(x, y) < 3 || dist(xm, y) < 3) return true; return false; };
-EX.forEach(p => add(bo(p.sfen)));
-const exSf = new Set(EX.map(p => p.sfen)); const maxId = {}; EX.forEach(p => { const n = +p.id.split('-')[1]; maxId[p.plies] = Math.max(maxId[p.plies] || 0, n); });
+// 似ている問題の判定と種類の数
+const infos = {}; const zc = {}, tc = {}; const bump = (o, pl, k) => { o[pl] = o[pl] || {}; o[pl][k] = (o[pl][k] || 0) + 1; };
+const addInfo = (p, f) => { const i = F.info(p); (infos[p.plies] = infos[p.plies] || []).push(i); if (f) { bump(zc, p.plies, f.zone); f.tesuji.forEach(t => bump(tc, p.plies, t)); } };
+const near = p => { const i = F.info(p); return (infos[p.plies] || []).some(y => F.similar(i, y)); };
+const rarity = (pl, f) => Math.min(((zc[pl] || {})[f.zone] || 0), ...f.tesuji.filter(t => t !== '捨て駒').map(t => ((tc[pl] || {})[t] || 0)));
+EX.forEach(p => addInfo(p, F.features(p)));
+const exSf = new Set(EX.map(p => p.sfen)); const maxId = {};
+EX.map(p => p.id).concat(Object.keys(ALIAS)).forEach(id => { const m = /^m(\d+)-(\d+)$/.exec(id); if (m) maxId[+m[1]] = Math.max(maxId[+m[1]] || 0, +m[2]); });
 const cand = []; for (const f of process.argv.slice(3)) if (fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean)) { try { cand.push(JSON.parse(l)); } catch (e) { } }
 const ok = cand.filter(o => QUOTA[o.plies] && o.tA <= 1500 && o.tD <= 1500 && o.tH <= 8000 && !exSf.has(o.sfen))
-  .map(o => ({ ...o, q: (o.ties || 0) + 0.6 * o.npc })).sort((a, b) => a.plies - b.plies || a.q - b.q);
+  .map(o => ({ ...o, q: (o.ties || 0) + 0.6 * o.npc, f: F.features(o) })).filter(o => o.f);
 const cnt = {}, out = [];
-for (const o of ok) {
-  if ((cnt[o.plies] || 0) >= QUOTA[o.plies]) continue;
+// 1問足すたびに種類の数が変わるので、そのつど一番少ない種類の候補を選び直す
+while (true) {
+  let best = null;
+  for (const o of ok) { if (o.used || (cnt[o.plies] || 0) >= QUOTA[o.plies]) continue; const r = rarity(o.plies, o.f);
+    if (!best || o.plies < best.plies || (o.plies === best.plies && (r < best.r || (r === best.r && o.q < best.o.q)))) best = { o, r, plies: o.plies }; }
+  if (!best) break; const o = best.o; o.used = true;
   if (check(o.sfen).length) continue;
-  const x = bo(o.sfen); if (near(x)) continue;
   if (o.solution.split(' ').length !== o.plies || (o.k >= 5 && (!o.line || o.line.length !== o.plies))) continue;
-  add(x); cnt[o.plies] = (cnt[o.plies] || 0) + 1;
+  if (near(o)) continue;
+  addInfo(o, o.f); cnt[o.plies] = (cnt[o.plies] || 0) + 1;
   const id = 'm' + o.plies + '-' + (maxId[o.plies] = (maxId[o.plies] || 0) + 1);
   const p = { id, plies: o.plies, k: o.k, sfen: o.sfen, solution: o.solution }; if (o.k >= 5) p.line = o.line;
   p.added = date; out.push(p);

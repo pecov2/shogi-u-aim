@@ -8,7 +8,9 @@
 - `index.html` / `style.css`: 画面
 - `shogi.js`: 将棋のルール
 - `puzzles.js`: 問題データ（自前の生成器で自動生成）。毎日 日本時間の朝5時ごろ、GitHub Actions(`.github/workflows/daily.yml`)が10問ほど足します。足した問題には `added` に日付が入り、サイトに「今日の新作」として出ます
-- `tools/daily/`: 毎日の自動追加(生成器 gen.c・ext.c、サイトの shogi.js での検証 verify.js、盤面チェック sanity.js、追加 add.js)
+- `tools/daily/`: 毎日の自動追加(生成器 gen.c・ext.c、サイトの shogi.js での検証 verify.js、盤面チェック sanity.js、追加 add.js)。似た問題は足さず、少ない種類(玉の位置・手筋)を先に選ぶ
+- `tools/variety/`: 問題の種類と似ている問題の判定(feat.js)、種類をねらう生成器(gen2.c・seeds2.js・plan.js)、候補の選び出し(pick.js)、2026年12月の一度きりの整理(tidy.js)
+- `alias.js`: 整理で消した問題の番号 → 残した似た問題の番号。古いリンク(`#m3-12` など)と解いた記録はこちらへ案内される
 - `tools/og/`: og.jpg の問題数を描き直すスクリプトと元画像
 - `app.js`: 画面の動き。`#m13-1` のように問題IDをURLの後ろに付けるとその問題から始まります
 - `uke/`: 受けの手筋(逃れ将棋)のページ。王手や詰めろをかけられた玉方の側で、詰みを逃れる受けを探す問題。問題は `uke/uke-data.js`、作り方は `tools/uke/`。`#u1-1` のように問題IDを付けるとその問題から始まります

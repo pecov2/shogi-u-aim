@@ -16,6 +16,8 @@ static int legalPos(const Pos*p){
 }
 static int sameMove(const Move*a,const Move*b){return a->to==b->to&&a->drop==b->drop&&(a->drop||a->from==b->from)&&a->promote==b->promote;}
 
+/* allowDropDef: 1 にすると玉方の最善が合駒(駒打ち)の手順も認める(tools/variety/gen2.c が使う) */
+static int allowDropDef=0;
 typedef struct { Move mv[32]; int n; int ties; } Line;
 /* main line with JS-identical tie-breaking; checks unique attacker move at every attacker node,
    defender best is not a drop, defender longest == kk-1, final attacker hand empty */
@@ -35,7 +37,7 @@ static int verifyCore(const Pos*root,int K,Line*L){
     for(int i=0;i<nd;i++){Pos c; applyMove(&np,-1,&dm[i],&c); int len=mateLength(&c,kk-1); if(len<0) return 0; if(len==0) len=99;
       lens[i]=len; int sc=len*10+(dm[i].drop?0:1); if(sc>bscore){bscore=sc;best=i;blen=len;} if(len>maxlen)maxlen=len;}
     for(int i=0;i<nd;i++) if(lens[i]==maxlen) nmax++;
-    if(blen!=kk-1) return 0; if(dm[best].drop) return 0;
+    if(blen!=kk-1) return 0; if(dm[best].drop && !allowDropDef) return 0;
     L->ties+=nmax-1;
     L->mv[L->n++]=dm[best];
     applyMove(&np,-1,&dm[best],&cur); kk--;

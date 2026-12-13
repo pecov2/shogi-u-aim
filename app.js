@@ -7,6 +7,9 @@
   var NMATE = 2; // 必至のあと、攻方この手数以内に詰む(問題はこの条件で検証済み)
   var REFN = 4; // 間違えた手への受けを見せるとき、この手数(七手詰)まで詰みがないことを確かめる
   var STORE_KEY = 'uaim.tsume.solved.v1';
+  // 似た問題を整理して消した番号 → 残した代表の番号(alias.js)。古いリンクと解いた記録をこちらへ案内する
+  var ALIAS = window.PUZZLE_ALIAS || {};
+  function realId(id) { return Object.prototype.hasOwnProperty.call(ALIAS, id) ? ALIAS[id] : id; }
   var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -40,7 +43,10 @@
 
   /* ---------- 保存 ---------- */
   function loadSolved() {
-    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    var s;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    for (var k in s) if (s[k] && Object.prototype.hasOwnProperty.call(ALIAS, k)) s[ALIAS[k]] = true;
+    return s;
   }
   function saveSolved(id) {
     var s = loadSolved(); s[id] = true;
@@ -679,13 +685,14 @@
 
   if (!TS.length && !HS.length) { setStatus('問題が読み込めませんでした', 'puzzles.js を確認してください。', 'bad'); return; }
 
-  var h = (location.hash || '').replace('#', ''), startIdx = 0;
+  var h = realId((location.hash || '').replace('#', '')), startIdx = 0;
   setMode(HS.some(function (p) { return p.id === h; }) || !TS.length ? 'hisshi' : 'tsume');
   ALL.forEach(function (p) { if (p.id === h) { state.plies = p.plies; startIdx = list().indexOf(p); } });
   renderCounts(); renderModes(); renderLevels(); renderProgress(); load(startIdx);
 
   // アドレス欄で #m3-1 や #h1-6 に書き換えたときも、その問題を開く
   function openById(id) {
+    id = realId(id);
     var cur = state.puzzle || list()[state.idx];
     if (cur && cur.id === id) return;
     var m = HS.some(function (p) { return p.id === id; }) ? 'hisshi' : TS.some(function (p) { return p.id === id; }) ? 'tsume' : null;

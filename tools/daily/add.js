@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..'), OUT = path.join(ROOT, 'puzzles.js');
 const E = require(path.join(ROOT, 'shogi.js')); const check = require('./sanity.js');
 global.window = {}; require(OUT); const EX = window.PUZZLES;
-const QUOTA = { 1: 2, 3: 2, 5: 2, 7: 2, 9: 1, 11: 1 };
+const QUOTA = { 1: 2, 3: 2, 5: 2, 7: 2, 9: 1, 11: 1, 13: 1, 15: 1 };
 const date = process.argv[2]; if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) { console.error('日付がおかしい', date); process.exit(1); }
 if (EX.some(p => p.added === date)) { console.error(date + ' の分はもう足してある'); process.exit(3); }
 const bo = s => { const p = E.fromSfen(s); return { b: Array.from(p.board), h: Array.from(p.hand[0]) }; };

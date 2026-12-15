@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI対局 | ブラウザで将棋AIと一局 無料・登録なし・6段階の強さ | U-AIM</title>
-<meta name="description" content="ブラウザだけで将棋AIと対局できます。入門から最強まで6段階の強さ、駒落ち、待った、ヒント、対局中の悪手の指摘、対局後の振り返り(形勢グラフ)、棋譜のコピーに対応。登録なし・無料で、スマホでも指せます。">
+<meta name="description" content="ブラウザだけで将棋AIと対局できます。入門から最強まで6段階の強さ、駒落ち、待った、ヒント、対局中の悪手の指摘、対局後の評価値グラフと振り返り、棋譜のコピーに対応。登録なし・無料で、スマホでも指せます。">
 <link rel="canonical" href="https://shogi.u-aim.com/play/">
 <meta name="theme-color" content="#f1ece2">
 <meta property="og:type" content="website">
@@ -164,7 +164,7 @@
       <li><b>待った・ヒント</b><p>「待った」で自分の手を1手戻せます。「ヒント」はAIがあなたの代わりに考えた手を盤に光らせます。何回使っても大丈夫です。</p></li>
       <li><b>悪手の指摘</b><p>形勢を大きく損ねる手を指すと、AIが指す前に「悪手です」と教えます。「指し直す」を押すと、AIのおすすめの手を盤に光らせて1手前に戻ります。少し損な手は「疑問手」として知らせます。棋譜の下の「悪手の指摘」でオフにできます。</p></li>
       <li><b>駒落ち</b><p>AIが駒を落として(減らして)指す駒落ちも選べます。香落ちから六枚落ちまで。駒落ちはAI(上手)が先に指します。</p></li>
-      <li><b>振り返り</b><p>対局が終わったら「振り返る」で1手ずつ戻して見られます。「AIで解析する」と形勢グラフが出て、形勢を大きく損ねた手に印が付きます。</p></li>
+      <li><b>振り返り</b><p>対局が終わると、評価値グラフが自動で出ます。縦が評価値、横が手数で、形勢を大きく損ねた手には印が付きます。グラフや棋譜を押すとその局面に戻れて、そこから指し直すこともできます。</p></li>
     </ol>
     <dl class="notes">
       <div><dt>反則</dt><dd>二歩、打ち歩詰め、行き所のない駒、王手を放っておく手は、はじめから指せないようになっています。</dd></div>
@@ -249,6 +249,6 @@
 
 <script src="../ads.js"></script>
 <script src="engine.js?v=2"></script>
-<script src="play.js?v=6"></script>
+<script src="play.js?v=7"></script>
 </body>
 </html>

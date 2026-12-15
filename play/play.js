@@ -897,17 +897,20 @@
       if (drop >= 0.2) marks[i] = 'bad'; else if (drop >= 0.1) marks[i] = 'dub';
     }
     rv.marks = marks;
-    $('rvLegend').hidden = !Object.keys(marks).length && !rv.scores.length;
+    $('rvLegend').hidden = !Object.keys(marks).length;
   }
   function clampS(v) { return Math.max(-4000, Math.min(4000, v)); }
   // 評価値グラフ: 縦は評価値(あなたから見た点、+3000〜-3000で切る)、横は手数
-  var G_R = 3000;
   function niceStep(n) { return n <= 40 ? 10 : n <= 120 ? 20 : n <= 260 ? 50 : 100; }
   function drawGraph() {
     var rv = view.review, el = $('graph');
     if (!rv) return;
     var W = Math.round(el.clientWidth) || 320, H = Math.round(el.clientHeight) || 170;
     var n = g.moves.length, s = rv.scores || [], i, pts = [], v;
+    // 縦の幅は、この対局の評価値の大きさに合わせて ±1000 / ±2000 / ±3000 から選ぶ
+    var mx = 0;
+    for (i = 0; i <= n; i++) if (s[i] != null) mx = Math.max(mx, Math.min(3000, Math.abs(s[i])));
+    var G_R = mx <= 900 ? 1000 : mx <= 1800 ? 2000 : 3000, G_S = G_R === 1000 ? 500 : 1000;
     var pl = 46, pr = 12, pt = 12, pb = 22, pw = Math.max(40, W - pl - pr), ph = Math.max(40, H - pt - pb);
     el._geo = { pl: pl, pw: pw };
     var X = function (i) { return pl + (n ? i / n : 0) * pw; };
@@ -917,7 +920,7 @@
     svg += '<defs><clipPath id="gcU"><rect x="' + pl + '" y="0" width="' + pw + '" height="' + f(Y(0)) + '"/></clipPath>' +
       '<clipPath id="gcD"><rect x="' + pl + '" y="' + f(Y(0)) + '" width="' + pw + '" height="' + f(H - Y(0)) + '"/></clipPath></defs>';
     svg += '<rect class="g-bg" x="' + pl + '" y="' + pt + '" width="' + pw + '" height="' + ph + '" rx="4"/>';
-    for (v = -G_R; v <= G_R; v += 1000) {
+    for (v = -G_R; v <= G_R; v += G_S) {
       var gy = f(Y(v));
       svg += '<line class="' + (v ? 'g-grid' : 'g-mid') + '" x1="' + pl + '" y1="' + gy + '" x2="' + (pl + pw) + '" y2="' + gy + '"/>';
       svg += '<text class="g-ylab' + (v ? '' : ' z') + '" x="' + (pl - 6) + '" y="' + gy + '" dy=".34em" text-anchor="end">' + (v > 0 ? '+' + v : v) + '</text>';

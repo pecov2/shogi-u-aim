@@ -301,6 +301,7 @@
     $('btnUndo').disabled = !playing || !canUndo();
     $('btnResign').disabled = !playing;
     $('gameControls').hidden = !!view.review;
+    document.body.classList.toggle('playing', !!(g && !g.result && !view.review));
     $('btnReview').hidden = !g || !g.moves.length || !!view.review || !g.result;
     $('btnCopy').hidden = !g || !g.moves.length;
     $('btnNew').classList.toggle('ready', !!(g && g.result));

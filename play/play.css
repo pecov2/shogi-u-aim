@@ -173,3 +173,22 @@ a.mode { text-decoration: none; display: inline-flex; align-items: baseline; }
   .thinking { top: auto; bottom: -22px; right: 14px; }
   .m-play .panel { padding-top: 21px; }
 }
+
+/* スマホ・タブレット: 対局中は「ヒント・待った・投了」を画面の下に固定。終局後は「設定・新しい対局」 */
+.dock { display: contents; }
+@media (max-width: 979.98px) {
+  .m-play .dock {
+    display: flex; align-items: center; gap: 8px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    padding: 8px max(14px, calc((100vw - (var(--cell) * 9 + 52px)) / 2)) calc(8px + env(safe-area-inset-bottom));
+    background: rgba(241, 236, 226, .92); border-top: 1px solid var(--line);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .m-play .dock .nav { position: static; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; flex: 1; }
+  .m-play .dock .controls { flex: 1; border: 0; }
+  .m-play .dock .controls button { padding-top: 12px; padding-bottom: 12px; }
+  .m-play.playing .dock .nav { flex: 0 0 auto; grid-template-columns: auto; }
+  .m-play.playing #btnNew { display: none; }
+  .m-play.playing #btnSetup { padding-left: 14px; padding-right: 14px; }
+  .m-play:not(.playing) .dock .controls { display: none; }
+}

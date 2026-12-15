@@ -48,6 +48,7 @@
     if (h.k === 'hirate') me = sideKey === 'gote' ? -1 : sideKey === 'random' ? (Math.random() < 0.5 ? 1 : -1) : 1;
     g = { v: 1, sfen: h.sfen, handi: h.k, level: level, me: me, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: false, rematch: false };
     view.review = null; view.hint = null; view.sel = null; view.ev = null; view.msg = null; view.coach = null; view.note = null;
+    $('review').hidden = true; clearTimeout(autoRvT);
     coach.best = {}; coach.job = null;
     ttFresh();
     rebuild();
@@ -253,7 +254,7 @@
   var RESULT_TEXT = { mate: '詰み', resign: '投了', sennichite: '千日手', perpetual: '連続王手の千日手', maxmoves: '400手に達したため' };
   function renderStatus() {
     $('thinking').classList.toggle('on', view.thinking);
-    if (view.review) {
+    if (view.review && !(g.result && view.review.idx === g.moves.length)) {
       var rv = view.review;
       setStatus('振り返り　<span class="tcy">' + rv.idx + '</span>手目', rv.idx ? view.kifuAll[rv.idx - 1] : '開始局面', 'hint');
       return;
@@ -262,7 +263,7 @@
       var r = g.result, win = r.winner === g.me, lose = r.winner === -g.me;
       var t = win ? 'あなたの勝ちです' : lose ? 'AIの勝ちです' : '引き分けです';
       var sub = (r.reason === 'resign' ? (r.winner === g.me ? 'AIが投了しました。' : 'あなたが投了しました。') : RESULT_TEXT[r.reason] + 'で終局しました。') +
-        '(' + g.moves.length + '手)' + (g.hints || g.undos ? ' ヒント' + g.hints + '回・待った' + g.undos + '回。' : '') + '「振り返る」で一局を見直せます。';
+        '(' + g.moves.length + '手)' + (g.hints || g.undos ? ' ヒント' + g.hints + '回・待った' + g.undos + '回。' : '') + (view.review ? '下の評価値グラフや棋譜を押すと、その局面に戻れます。' : '「振り返る」で一局を見直せます。');
       setStatus(t, sub, win ? 'ok' : lose ? 'bad' : '');
       return;
     }
@@ -440,7 +441,14 @@
       var st = $('stamp'); st.classList.remove('on'); void st.offsetWidth; st.classList.add('on');
     }
     render();
+    // 終局したら、評価値グラフ(振り返り)を自動で出す
+    if (g.moves.length) {
+      var gid = g.started;
+      clearTimeout(autoRvT);
+      autoRvT = setTimeout(function () { if (g && g.started === gid && g.result && !view.review) startReview('auto'); }, REDUCE ? 0 : 1100);
+    }
   }
+  var autoRvT = 0;
 
   /* ---------- AI ---------- */
   var worker = null, reqId = 0, pending = null, workerOK = typeof Worker !== 'undefined';
@@ -466,10 +474,23 @@
     setTimeout(function () {
       if (pending !== p) return;
       var q = p.q;
-      if (q.type === 'analyze') { pending = null; return; }
+      if (q.type === 'analyze') { localAnalyze(p); return; }
       var pos = E.play(q.sfen, q.moves), r = E.think(pos, { level: q.type === 'hint' ? 'hint' : q.level });
       onWorker({ data: { type: q.type, id: q.id, move: E.toUsi(r.move), score: r.score, depth: r.depth, pv: r.pv.map(E.toUsi), turn: pos.turn } });
     }, 30);
+  }
+  // Worker が使えないときの解析: 1手ずつ間をあけて読む
+  function localAnalyze(p) {
+    var q = p.q, k = 0;
+    (function step() {
+      if (pending !== p) return;
+      if (k > q.moves.length) { onWorker({ data: { type: 'anDone', id: q.id } }); return; }
+      var pos = E.play(q.sfen, q.moves.slice(0, k)), res = { move: 0, score: -E.MATE, pv: [] };
+      if (E.legalMoves(pos).length) res = E.think(pos, { level: { depth: 64, useQ: true, noise: 0, minDepth: 3 }, ms: Math.min(q.ms, 120), analyze: true });
+      onWorker({ data: { type: 'an', id: q.id, i: k, score: pos.turn > 0 ? res.score : -res.score, move: res.move ? E.toUsi(res.move) : '', pv: (res.pv || []).slice(0, 6).map(E.toUsi) } });
+      k++;
+      setTimeout(step, 15);
+    })();
   }
   function onWorker(ev) {
     var d = ev.data;
@@ -760,17 +781,22 @@
   }
 
   /* ---------- 振り返り ---------- */
-  $('btnReview').addEventListener('click', startReview);
-  function startReview() {
+  $('btnReview').addEventListener('click', function () { startReview(); });
+  function startReview(mode) {
     if (!g || !g.moves.length) return;
+    clearTimeout(autoRvT);
     killWorker(); view.thinking = false; view.hint = null; view.sel = null;
     rebuild();
     view.kifuAll = view.kifu.slice();
     view.review = { idx: g.moves.length, scores: g.analysis ? g.analysis.scores : null, best: g.analysis ? g.analysis.best : null, marks: null };
     if (view.review.scores) makeMarks();
+    $('rvAnalyze').textContent = view.review.scores ? 'もう一度解析する' : 'AIで解析する';
+    $('rvProg').textContent = view.review.scores ? '解析済み' : '';
     $('review').hidden = false;
     reviewGo(g.moves.length);
-    $('review').scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' });
+    // 解析がまだなら、すぐに始める(グラフは読めたところから伸びていく)
+    if (!view.review.scores) analyze();
+    if (mode !== 'load' && (mode !== 'auto' || window.innerWidth < 980)) $('review').scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' });
   }
   function endReview() {
     if (!view.review) return;
@@ -813,7 +839,7 @@
       }
     } else {
       $('evbar').hidden = true;
-      html = rv.running ? '' : '<div class="muted">「AIで解析する」と、形勢グラフと悪手の印が出ます(1手につき0.3秒ほど)。</div>';
+      html = rv.running ? '<div class="muted">AIが一手ずつ読んで、評価値グラフを描いています。</div>' : '<div class="muted">「AIで解析する」と、評価値グラフと悪手の印が出ます。</div>';
     }
     $('rvNote').innerHTML = html;
   }
@@ -844,7 +870,7 @@
     var total = g.moves.length + 1, gid = g.started;
     $('rvProg').textContent = '解析中 0%';
     renderReviewNote();
-    ask({ type: 'analyze', sfen: g.sfen, moves: g.moves.slice(), ms: 300 }, function (d, done) {
+    ask({ type: 'analyze', sfen: g.sfen, moves: g.moves.slice(), ms: g.moves.length > 150 ? 150 : g.moves.length > 80 ? 220 : 300 }, function (d, done) {
       if (!view.review || g.started !== gid) return;
       if (d.type === 'an') {
         rv.scores[d.i] = d.score; rv.best[d.i] = d.pv && d.pv.length ? d.pv : d.move ? [d.move] : [];
@@ -874,36 +900,75 @@
     $('rvLegend').hidden = !Object.keys(marks).length && !rv.scores.length;
   }
   function clampS(v) { return Math.max(-4000, Math.min(4000, v)); }
+  // 評価値グラフ: 縦は評価値(あなたから見た点、+3000〜-3000で切る)、横は手数
+  var G_R = 3000;
+  function niceStep(n) { return n <= 40 ? 10 : n <= 120 ? 20 : n <= 260 ? 50 : 100; }
   function drawGraph() {
     var rv = view.review, el = $('graph');
     if (!rv) return;
-    var n = g.moves.length, Wd = 300, H = 92, s = rv.scores || [], i, pts = [], x, y;
-    var X = function (i) { return n ? (i / n) * Wd : 0; };
-    var svg = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="形勢グラフ(上があなたの有利)">';
-    svg += '<rect class="g-bg" x="0" y="0" width="' + Wd + '" height="' + H + '"/><line class="g-mid" x1="0" y1="' + H / 2 + '" x2="' + Wd + '" y2="' + H / 2 + '"/>';
-    for (i = 0; i <= n; i++) {
-      if (s[i] == null) continue;
-      x = X(i); y = H - winRate(clampS(s[i] * g.me)) * H;
-      pts.push([x, y]);
+    var W = Math.round(el.clientWidth) || 320, H = Math.round(el.clientHeight) || 170;
+    var n = g.moves.length, s = rv.scores || [], i, pts = [], v;
+    var pl = 46, pr = 12, pt = 12, pb = 22, pw = Math.max(40, W - pl - pr), ph = Math.max(40, H - pt - pb);
+    el._geo = { pl: pl, pw: pw };
+    var X = function (i) { return pl + (n ? i / n : 0) * pw; };
+    var Y = function (v) { v = Math.max(-G_R, Math.min(G_R, v)); return pt + (1 - (v + G_R) / (2 * G_R)) * ph; };
+    var f = function (x) { return x.toFixed(1); };
+    var svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="評価値グラフ(上があなたの有利、横は手数)">';
+    svg += '<defs><clipPath id="gcU"><rect x="' + pl + '" y="0" width="' + pw + '" height="' + f(Y(0)) + '"/></clipPath>' +
+      '<clipPath id="gcD"><rect x="' + pl + '" y="' + f(Y(0)) + '" width="' + pw + '" height="' + f(H - Y(0)) + '"/></clipPath></defs>';
+    svg += '<rect class="g-bg" x="' + pl + '" y="' + pt + '" width="' + pw + '" height="' + ph + '" rx="4"/>';
+    for (v = -G_R; v <= G_R; v += 1000) {
+      var gy = f(Y(v));
+      svg += '<line class="' + (v ? 'g-grid' : 'g-mid') + '" x1="' + pl + '" y1="' + gy + '" x2="' + (pl + pw) + '" y2="' + gy + '"/>';
+      svg += '<text class="g-ylab' + (v ? '' : ' z') + '" x="' + (pl - 6) + '" y="' + gy + '" dy=".34em" text-anchor="end">' + (v > 0 ? '+' + v : v) + '</text>';
     }
+    var st = niceStep(n);
+    svg += '<text class="g-xlab" x="' + pl + '" y="' + (H - 6) + '" text-anchor="middle">0</text>';
+    for (i = st; i <= n; i += st) {
+      if (n - i < st * 0.35 && i !== n) continue;
+      svg += '<line class="g-tick" x1="' + f(X(i)) + '" y1="' + (pt + ph) + '" x2="' + f(X(i)) + '" y2="' + (pt + ph + 4) + '"/>' +
+        '<text class="g-xlab" x="' + f(X(i)) + '" y="' + (H - 6) + '" text-anchor="middle">' + i + '</text>';
+    }
+    if (n % st) svg += '<text class="g-xlab g-xend" x="' + f(X(n)) + '" y="' + (H - 6) + '" text-anchor="end">' + n + '手</text>';
+    for (i = 0; i <= n; i++) { if (s[i] == null) continue; pts.push([X(i), Y(s[i] * g.me)]); }
     if (pts.length > 1) {
-      var d = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
-      svg += '<path class="g-area" d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + H / 2 + 'L0 ' + H / 2 + 'Z"/>';
-      svg += '<path class="g-line" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+      var d = 'M' + pts.map(function (p) { return f(p[0]) + ' ' + f(p[1]); }).join('L');
+      var area = d + 'L' + f(pts[pts.length - 1][0]) + ' ' + f(Y(0)) + 'L' + f(pts[0][0]) + ' ' + f(Y(0)) + 'Z';
+      svg += '<path class="g-au" clip-path="url(#gcU)" d="' + area + '"/><path class="g-ad" clip-path="url(#gcD)" d="' + area + '"/>';
+      svg += '<path class="g-line" d="' + d + '"/>';
     }
     if (rv.marks) for (var k in rv.marks) {
       if (s[k] == null) continue;
-      svg += '<circle class="g-' + rv.marks[k] + '" cx="' + X(+k).toFixed(1) + '" cy="' + (H - winRate(clampS(s[k] * g.me)) * H).toFixed(1) + '" r="3.2"/>';
+      svg += '<circle class="g-' + rv.marks[k] + '" cx="' + f(X(+k)) + '" cy="' + f(Y(s[k] * g.me)) + '" r="' + (rv.marks[k] === 'bad' ? 5 : 4) + '"/>';
     }
-    svg += '<line class="g-cur" x1="' + X(rv.idx).toFixed(1) + '" y1="0" x2="' + X(rv.idx).toFixed(1) + '" y2="' + H + '" vector-effect="non-scaling-stroke"/>';
-    svg += '</svg><span class="g-lab g-up">あなた有利</span><span class="g-lab g-dn">AI有利</span>';
+    var cx = X(rv.idx);
+    svg += '<line class="g-cur" x1="' + f(cx) + '" y1="' + pt + '" x2="' + f(cx) + '" y2="' + (pt + ph) + '"/>';
+    if (s[rv.idx] != null) {
+      var cv = s[rv.idx] * g.me, cy = Y(cv), lab = rv.idx + '手目 ' + scoreText(cv);
+      svg += '<circle class="g-dot" cx="' + f(cx) + '" cy="' + f(cy) + '" r="4.5"/>';
+      var right = cx < pl + pw / 2, ty = cy < pt + 22 ? cy + 18 : cy - 10;
+      svg += '<text class="g-curlab" x="' + f(cx + (right ? 8 : -8)) + '" y="' + f(ty) + '" text-anchor="' + (right ? 'start' : 'end') + '">' + lab + '</text>';
+    }
+    if (!pts.length) svg += '<text class="g-wait" x="' + f(pl + pw / 2) + '" y="' + f(pt + ph / 2) + '" dy=".34em" text-anchor="middle">' + (rv.running ? '解析中…' : '') + '</text>';
+    svg += '</svg><span class="g-lab g-up" style="left:' + (pl + 8) + 'px">↑ あなた有利</span><span class="g-lab g-dn" style="left:' + (pl + 8) + 'px;bottom:' + (pb + 4) + 'px">↓ AI有利</span>';
     el.innerHTML = svg;
   }
-  $('graph').addEventListener('click', function (ev) {
-    if (!view.review) return;
-    var r = this.getBoundingClientRect();
-    reviewGo(Math.round((ev.clientX - r.left) / r.width * g.moves.length));
-  });
+  // グラフを押す・なぞると、その手の局面へ
+  (function () {
+    var el = $('graph'), down = false;
+    function go(ev) {
+      if (!view.review || !el._geo) return;
+      var r = el.getBoundingClientRect(), gm = el._geo;
+      var i = Math.round((ev.clientX - r.left - gm.pl) / gm.pw * g.moves.length);
+      i = Math.max(0, Math.min(g.moves.length, i));
+      if (i !== view.review.idx) reviewGo(i);
+    }
+    el.addEventListener('pointerdown', function (ev) { if (!view.review) return; down = true; try { el.setPointerCapture(ev.pointerId); } catch (e) {} go(ev); });
+    el.addEventListener('pointermove', function (ev) { if (down) go(ev); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { el.addEventListener(t, function () { down = false; }); });
+    var rz = 0;
+    window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { if (view.review) drawGraph(); }, 120); });
+  })();
 
   /* ---------- 棋譜のコピー(KIF) ---------- */
   $('btnCopy').addEventListener('click', function () {
@@ -1022,7 +1087,7 @@
     rebuild();
     if (!g.result) view.msg = { t: '前回の続きです', s: g.moves.length + '手目まで指してあります。' + (view.pos.turn === g.me ? 'あなたの番です。' : ''), k: '' };
     render(true);
-    if (g.result) { if (g.result.reason === 'mate') elWrap.classList.add('mated'); }
+    if (g.result) { if (g.result.reason === 'mate') elWrap.classList.add('mated'); if (g.moves.length) startReview('load'); }
     else afterMove();
   } else {
     g = { v: 1, sfen: E.START, handi: 'hirate', level: pref.level, me: 1, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: true, rematch: true, idle: true };

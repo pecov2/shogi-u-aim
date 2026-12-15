@@ -62,18 +62,28 @@ a.mode { text-decoration: none; display: inline-flex; align-items: baseline; }
 .rv-h small { font-family: var(--gothic); font-weight: 500; font-size: 12px; letter-spacing: .04em; color: var(--muted); }
 .rv-x { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: none; cursor: pointer; font-family: var(--gothic); font-weight: 500; letter-spacing: .06em; }
 .rv-x:hover { border-color: var(--ink); }
-.graph { position: relative; height: 92px; cursor: pointer; border-radius: 6px; overflow: hidden; }
-.graph svg { display: block; width: 100%; height: 100%; }
+.g-cap { margin: -2px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.graph { position: relative; height: 190px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.graph svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .g-bg { fill: var(--paper-2); }
-.g-mid { stroke: var(--line-2); stroke-width: .6; stroke-dasharray: 3 3; }
-.g-area { fill: rgba(194, 58, 32, .12); }
-.g-line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.g-grid { stroke: var(--line-2); stroke-width: 1; opacity: .55; }
+.g-mid { stroke: var(--ink); stroke-width: 1; opacity: .45; }
+.g-tick { stroke: var(--line-2); stroke-width: 1; }
+.g-ylab, .g-xlab { font-family: var(--gothic); font-size: 10.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.g-ylab.z { fill: var(--ink); font-weight: 700; }
+.g-xend { font-weight: 700; fill: var(--ink); }
+.g-au { fill: rgba(176, 116, 40, .28); }
+.g-ad { fill: rgba(40, 34, 28, .12); }
+.g-line { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .g-cur { stroke: var(--shu); stroke-width: 1.5; }
-.g-bad { fill: var(--shu); }
-.g-dub { fill: var(--kaya-2); }
-.g-lab { position: absolute; left: 8px; font-size: 10px; letter-spacing: .08em; color: var(--muted); pointer-events: none; }
-.g-up { top: 4px; }
-.g-dn { bottom: 4px; }
+.g-dot { fill: var(--shu); stroke: #fffaf0; stroke-width: 2; }
+.g-curlab { font-family: var(--gothic); font-size: 12px; font-weight: 700; fill: var(--shu); paint-order: stroke; stroke: #fffaf0; stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.g-wait { font-family: var(--gothic); font-size: 12px; fill: var(--muted); }
+.g-bad { fill: var(--shu); stroke: #fffaf0; stroke-width: 1.5; }
+.g-dub { fill: var(--kaya-2); stroke: #fffaf0; stroke-width: 1.5; }
+.g-lab { position: absolute; font-size: 10.5px; letter-spacing: .08em; color: var(--muted); pointer-events: none; }
+.g-up { top: 16px; }
+@media (max-width: 600px) { .graph { height: 170px; } }
 .rv-legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); }
 .rv-legend[hidden] { display: none; }
 .rv-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }

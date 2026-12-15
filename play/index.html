@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="../style.css?v=20261215">
-<link rel="stylesheet" href="play.css?v=4">
+<link rel="stylesheet" href="play.css?v=5">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AI対局 | U-AIM 将棋","url":"https://shogi.u-aim.com/play/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"ブラウザで将棋AIと対局。入門から最強まで6段階、駒落ち、待った、ヒント、対局後の振り返りつき。"}</script>
 </head>
 <body class="m-play">
@@ -103,11 +103,12 @@
 
       <div class="review" id="review" hidden>
         <div class="rv-h">
-          <span>振り返り</span>
+          <span>評価値グラフ</span>
           <small id="rvProg"></small>
           <button type="button" class="rv-x" id="rvClose">閉じる</button>
         </div>
-        <div class="graph" id="graph" aria-label="形勢グラフ"></div>
+        <p class="g-cap">縦が評価値(+はあなたの有利)、横が手数です。グラフを押すと、その手の局面に戻ります。</p>
+        <div class="graph" id="graph"></div>
         <div class="rv-legend" id="rvLegend" hidden><span class="lg-bad">悪手</span><span class="lg-dub">疑問手</span><span class="lg-me">あなたの手</span></div>
         <div class="rv-nav">
           <button type="button" id="rvFirst" aria-label="最初の局面">⏮</button>
@@ -248,6 +249,6 @@
 
 <script src="../ads.js"></script>
 <script src="engine.js?v=2"></script>
-<script src="play.js?v=5"></script>
+<script src="play.js?v=6"></script>
 </body>
 </html>

@@ -492,7 +492,7 @@
           view.ev = { score: res.af, ply: n };
           renderEval();
           render();
-          if (window.innerWidth < 980) elStatus.scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' });
+          if (window.innerWidth < 980) elStatus.scrollIntoView({ block: 'center', behavior: REDUCE ? 'auto' : 'smooth' });
           return;
         }
         if (res && res.kind === 'dub') view.note = res;

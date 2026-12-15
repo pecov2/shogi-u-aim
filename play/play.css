@@ -209,3 +209,7 @@ a.mode { text-decoration: none; display: inline-flex; align-items: baseline; }
 #btnCoach[aria-pressed="true"] { background: var(--paper-2); }
 @media (min-width: 760px) { .m-play .steps { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1180px) { .m-play .steps { grid-template-columns: repeat(4, 1fr); } }
+/* 下の固定ボタンに隠れないように、指摘を出したときは少し上までスクロール */
+@media (max-width: 979.98px) {
+  .m-play .status { scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom)); scroll-margin-top: 72px; }
+}

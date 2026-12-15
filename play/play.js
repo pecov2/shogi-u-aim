@@ -796,13 +796,13 @@
     reviewGo(g.moves.length);
     // 解析がまだなら、すぐに始める(グラフは読めたところから伸びていく)
     if (!view.review.scores) analyze();
-    if (mode !== 'load' && (mode !== 'auto' || window.innerWidth < 980)) showGraph();
+    if (mode !== 'load' && (mode !== 'auto' || window.innerWidth < 980)) { showGraph(); view.review.shownAt = Date.now(); }
   }
   // グラフ全体が見えるところまで送る。スマホは下の固定ボタンと広告の帯に隠れないよう、その分だけ上に
   function showGraph() {
     var rv = $('review').getBoundingClientRect(), gr = $('graph').getBoundingClientRect();
     var dock = document.querySelector('.m-play .dock'), dh = 0;
-    if (dock && getComputedStyle(dock).position === 'fixed') dh = dock.getBoundingClientRect().height + 64;
+    if (dock && getComputedStyle(dock).position === 'fixed') dh = dock.getBoundingClientRect().height + 72;
     var room = window.innerHeight - dh - 12;
     var dy = gr.bottom + 34 - room;           // グラフの下(悪手・疑問手の見本まで)が見えるだけ下へ
     dy = Math.min(dy, rv.top - 10);            // ただし振り返りの見出しは画面の上に残す
@@ -893,6 +893,8 @@
       $('rvProg').textContent = '解析済み';
       g.analysis = { scores: rv.scores, best: rv.best }; saveGame();
       makeMarks(); drawGraph(); renderReviewNote(); renderKifu();
+      // 解析が終わると形勢の帯が出て下へずれるので、開いた直後ならもう一度グラフ全体が見える位置へ
+      if (rv.shownAt && Date.now() - rv.shownAt < 8000) { rv.shownAt = 0; setTimeout(showGraph, 60); }
     });
   }
   // あなたの手のうち、勝率を大きく下げた手に印

@@ -298,6 +298,10 @@
     $('promo').hidden = true;
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
+  // 成りの選択をやめる: 駒は動かさず、選択も解いて元の局面に戻す(手番はそのまま)
+  function cancelPromo() { closePromo(); clearSel(); if (state.pos) render(); }
+  $('promoCancel').addEventListener('click', cancelPromo);
+  $('promo').addEventListener('click', function (ev) { if (ev.target === $('promo')) cancelPromo(); });
 
   /* ---------- 指し手の処理 ---------- */
   function flash(msg, sub, kind) {

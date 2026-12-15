@@ -380,6 +380,10 @@
     $('promoYes').focus();
   }
   function closePromo() { $('promo').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  // 成りの選択をやめる: 駒は動かさず、選択も解いて元の局面に戻す(手番はそのまま)
+  function cancelPromo() { closePromo(); view.sel = null; render(); }
+  $('promoCancel').addEventListener('click', cancelPromo);
+  $('promo').addEventListener('click', function (ev) { if (ev.target === $('promo')) cancelPromo(); });
 
   function playMove(m) {
     var pos = view.pos, mine = pos.turn === g.me, n0 = g.moves.length;
@@ -988,7 +992,7 @@
   $('btnNew').addEventListener('click', function () { openSetup(false); });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      if (!$('promo').hidden) { closePromo(); return; }
+      if (!$('promo').hidden) { cancelPromo(); return; }
       if (!$('confirm').hidden) { $('confirmNo').click(); return; }
       if (!$('setup').hidden && !$('setupClose').hidden) { closeSetup(); return; }
       if (view.review) { endReview(); return; }

@@ -16,4 +16,5 @@
 - `app.js`: 画面の動き。`#m13-1` のように問題IDをURLの後ろに付けるとその問題から始まります
 - `uke/`: 受けの手筋(逃れ将棋)のページ。王手や詰めろをかけられた玉方の側で、詰みを逃れる受けを探す問題。問題は `uke/uke-data.js`、作り方は `tools/uke/`。`#u1-1` のように問題IDを付けるとその問題から始まります
 - `kakugen/`: 将棋の格言の一覧ページ(index.html は生成物。元データと生成スクリプトはプロジェクトファイルの tools/kakugen/)
+- `play/`: AI対局のページ。将棋AIは自作の `play/engine.js`(合法手生成・探索・評価。Web Worker でも動く)、画面は `play/play.js`。強さは engine.js の `LEVELS`(1〜6)。対局と成績はブラウザの localStorage(`uaim.play.*`)に保存
 - `ads.js`: AdSense の設定（shogi.u-aim.com と app.u-aim.com でだけ読み込み）

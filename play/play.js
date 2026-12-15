@@ -1,0 +1,872 @@
+/*
+ * AI対局の画面。ルールと指し手の判定は engine.js(window.ShogiAI)。AIの読みは同じ engine.js を Web Worker で動かす。
+ * 盤の向き: あなたが後手のときは 180度回して表示する(表示のマス i = エンジンのマス 80 - i)。
+ */
+(function () {
+  'use strict';
+  var E = window.ShogiAI;
+  var REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var GAME_KEY = 'uaim.play.game.v1', STATS_KEY = 'uaim.play.stats.v1', PREF_KEY = 'uaim.play.pref.v1', SOUND_KEY = 'uaim.tsume.sound';
+  var MAX_MOVES = 400;
+
+  var LV = [
+    null,
+    { name: '入門', sub: '駒の動かし方を覚えたら', desc: '1手先だけを見て、わざと形の悪い手やタダで駒を取られる手も指します。まず一局勝ってみたい人に。' },
+    { name: '初級', sub: '駒の取り合いに慣れたら', desc: '取られる駒はある程度守りますが、ときどき大きなうっかりをします。' },
+    { name: '中級', sub: '王手や両取りを狙えたら', desc: '2手先まで読みます。ミスは減りますが、まだ緩い手も指します。' },
+    { name: '上級', sub: '囲いと寄せを覚えたら', desc: '4手先ほどまで読み、駒損をする手はほとんど指しません。1手に1秒ほど。' },
+    { name: '強豪', sub: 'じっくり読む相手と', desc: '1手に1〜2秒、先の展開まで読みます。詰みがあれば逃しません。' },
+    { name: '最強', sub: 'このAIのいちばん強い設定', desc: '1手に最大8秒ほど読みます。端末が速いほど深く読みます。' }
+  ];
+  var HANDI = [
+    { k: 'hirate', name: '平手', sfen: E.START },
+    { k: 'kyo', name: '香落ち', sfen: 'lnsgkgsn1/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' },
+    { k: 'kaku', name: '角落ち', sfen: 'lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' },
+    { k: 'hisha', name: '飛車落ち', sfen: 'lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' },
+    { k: 'nimai', name: '二枚落ち', sfen: 'lnsgkgsnl/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' },
+    { k: 'yonmai', name: '四枚落ち', sfen: '1nsgkgsn1/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' },
+    { k: 'rokumai', name: '六枚落ち', sfen: '2sgkgs2/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1' }
+  ];
+  function handiOf(k) { for (var i = 0; i < HANDI.length; i++) if (HANDI[i].k === k) return HANDI[i]; return HANDI[0]; }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var elBoard = $('board'), elHand = $('hand'), elAHand = $('ahand'), elStatus = $('status'), elWrap = $('boardwrap'), elKifu = $('kifu');
+
+  /* ---------- 保存 ---------- */
+  function load(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できなくても遊べる */ } }
+  var pref = load(PREF_KEY, { level: 2, handi: 'hirate', side: 'sente' });
+  var stats = load(STATS_KEY, {});
+
+  /* ---------- 対局の状態 ---------- */
+  // g: 保存する部分。pos などは moves から作り直す
+  var g = null;
+  var view = { pos: null, legal: [], sel: null, last: -1, hint: null, thinking: false, anim: null, focus: 40, review: null, msg: null, ev: null };
+
+  function newGame(level, handiKey, sideKey) {
+    var h = handiOf(handiKey), me = 1;
+    if (h.k === 'hirate') me = sideKey === 'gote' ? -1 : sideKey === 'random' ? (Math.random() < 0.5 ? 1 : -1) : 1;
+    g = { v: 1, sfen: h.sfen, handi: h.k, level: level, me: me, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: false, rematch: false };
+    view.review = null; view.hint = null; view.sel = null; view.ev = null; view.msg = null;
+    ttFresh();
+    rebuild();
+    saveGame();
+    $('stamp').classList.remove('on'); elWrap.classList.remove('mated');
+    render(true);
+    enterAnim();
+    afterMove();
+  }
+  function saveGame() { if (g) save(GAME_KEY, g); }
+
+  // moves から局面・棋譜・千日手の記録を作り直す
+  function rebuild(upto) {
+    var n = upto == null ? g.moves.length : upto, pos = E.fromSfen(g.sfen), i, m;
+    var kifu = [], keys = [E.key(pos)], checks = [false], prevTo = -1;
+    for (i = 0; i < n; i++) {
+      m = E.fromUsi(pos, g.moves[i]);
+      if (!m) { g.moves.length = i; n = i; break; }
+      kifu.push(moveText(pos, m, prevTo));
+      prevTo = E.mvTo(m);
+      E.make(pos, m); pos.sp = 0;
+      keys.push(E.key(pos)); checks.push(E.inCheck(pos));
+    }
+    view.pos = pos; view.kifu = kifu; view.keys = keys; view.checks = checks;
+    view.last = n ? prevTo : -1;
+    view.legal = E.legalMoves(pos);
+    return pos;
+  }
+
+  /* ---------- 文字 ---------- */
+  var PN = { 1: '歩', 2: '香', 3: '桂', 4: '銀', 5: '金', 6: '角', 7: '飛', 8: '玉', 9: 'と', 10: '成香', 11: '成桂', 12: '成銀', 14: '馬', 15: '龍' };
+  var FW = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
+  var KJ = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  function sqText(sq) { return FW[9 - sq % 9] + KJ[((sq / 9) | 0) + 1]; }
+  function sqNum(sq) { return '' + (9 - sq % 9) + (((sq / 9) | 0) + 1); }
+  // pos は指す前の局面
+  function moveText(pos, m, prevTo, withFrom) {
+    var to = E.mvTo(m), dt = E.mvDrop(m), s = pos.turn, txt = s > 0 ? '▲' : '△';
+    txt += to === prevTo ? '同　' : sqText(to);
+    if (dt) return txt + PN[dt] + '打';
+    var from = E.mvFrom(m), pc = E.at(pos, from), t = pc < 0 ? -pc : pc;
+    txt += PN[t];
+    if (E.mvPromo(m)) txt += '成';
+    else if (E.PROMO[t]) {
+      var L = E.legalMoves(pos), i;
+      for (i = 0; i < L.length; i++) if (E.mvFrom(L[i]) === from && E.mvTo(L[i]) === to && E.mvPromo(L[i])) { txt += '不成'; break; }
+    }
+    if (withFrom) txt += '(' + sqNum(from) + ')';
+    return txt;
+  }
+  function usiText(pos, u, prevTo) { var m = E.fromUsi(pos, u); return m ? moveText(pos, m, prevTo) : u; }
+
+  /* ---------- 成績 ---------- */
+  function rec(level) { return stats[level] || { w: 0, l: 0, d: 0 }; }
+  function recordResult() {
+    if (!g || !g.result || g.recorded || g.rematch) return;
+    var r = rec(g.level);
+    if (g.result.winner === g.me) r.w++; else if (g.result.winner === -g.me) r.l++; else r.d++;
+    stats[g.level] = r; g.recorded = true;
+    save(STATS_KEY, stats); saveGame();
+  }
+  function renderStats() {
+    var w = 0, l = 0, k;
+    for (k in stats) { w += stats[k].w || 0; l += stats[k].l || 0; }
+    $('recAll').innerHTML = '対戦成績 <b>' + w + '</b>勝 <b>' + l + '</b>敗';
+    var r = rec(g ? g.level : pref.level);
+    $('pfLabel').textContent = '「' + LV[g ? g.level : pref.level].name + '」との成績';
+    $('pfRec').innerHTML = '<b>' + r.w + '</b><span>勝</span><b>' + r.l + '</b><span>敗</span>' + (r.d ? '<b>' + r.d + '</b><span>分</span>' : '');
+  }
+
+  /* ---------- 駒音 ---------- */
+  var sound = true, AC = null;
+  try { sound = localStorage.getItem(SOUND_KEY) !== '0'; } catch (e) { /* なし */ }
+  function koma(power) {
+    if (!sound) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      var t = AC.currentTime + 0.005, sr = AC.sampleRate, len = Math.floor(sr * 0.07), i;
+      var buf = AC.createBuffer(1, len, sr), d = buf.getChannelData(0);
+      for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 7);
+      var src = AC.createBufferSource(); src.buffer = buf;
+      var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 0.9;
+      var gn = AC.createGain(); gn.gain.value = 0.55 * power;
+      src.connect(bp); bp.connect(gn); gn.connect(AC.destination); src.start(t);
+      var o = AC.createOscillator(), g2 = AC.createGain();
+      o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.05);
+      g2.gain.setValueAtTime(0.22 * power, t); g2.gain.exponentialRampToValueAtTime(0.0008, t + 0.08);
+      o.connect(g2); g2.connect(AC.destination); o.start(t); o.stop(t + 0.1);
+    } catch (e) { /* 音が出なくても遊べる */ }
+  }
+  function komaLater(power) { setTimeout(function () { koma(power); }, REDUCE ? 0 : 230); }
+  function renderSound() { $('btnSound').setAttribute('aria-pressed', sound ? 'true' : 'false'); $('btnSound').setAttribute('aria-label', '駒音 ' + (sound ? 'オン' : 'オフ')); }
+  $('btnSound').addEventListener('click', function () {
+    sound = !sound;
+    try { localStorage.setItem(SOUND_KEY, sound ? '1' : '0'); } catch (e) { /* なし */ }
+    renderSound(); if (sound) koma(0.8);
+  });
+
+  /* ---------- 盤 ---------- */
+  var cells = [], STARS = [20, 23, 47, 50];
+  function flip() { return g && g.me < 0; }
+  function D(sq) { return flip() ? 80 - sq : sq; } // エンジンのマス ⇔ 表示のマス
+  (function buildBoard() {
+    for (var i = 0; i < 81; i++) {
+      var c = document.createElement('div');
+      c.className = 'cell'; c.dataset.sq = i; c.setAttribute('role', 'gridcell');
+      c.tabIndex = i === view.focus ? 0 : -1;
+      elBoard.appendChild(c); cells.push(c);
+    }
+  })();
+  function renderCoords() {
+    var f = $('files'), r = $('ranks'), i, fh = '', rh = '';
+    for (i = 0; i < 9; i++) { fh += '<span>' + (flip() ? i + 1 : 9 - i) + '</span>'; rh += '<span>' + KJ[flip() ? 9 - i : i + 1] + '</span>'; }
+    f.innerHTML = fh; r.innerHTML = rh;
+  }
+  elBoard.addEventListener('click', function (ev) {
+    var t = ev.target.closest('.cell');
+    if (t) { setFocus(+t.dataset.sq, false); onCell(D(+t.dataset.sq)); }
+  });
+  elBoard.addEventListener('keydown', function (ev) {
+    var t = ev.target.closest('.cell');
+    if (!t) return;
+    var sq = +t.dataset.sq, r = (sq / 9) | 0, c = sq % 9;
+    var mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[ev.key];
+    if (mv) {
+      ev.preventDefault(); ev.stopPropagation();
+      r = Math.max(0, Math.min(8, r + mv[0])); c = Math.max(0, Math.min(8, c + mv[1]));
+      setFocus(r * 9 + c, true);
+    } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onCell(D(sq)); }
+  });
+  function setFocus(sq, move) { cells[view.focus].tabIndex = -1; view.focus = sq; cells[sq].tabIndex = 0; if (move) cells[sq].focus(); }
+  elHand.addEventListener('click', function (ev) { var b = ev.target.closest('.hpiece'); if (b) onHand(+b.dataset.t); });
+
+  function pieceHTML(t, mine) {
+    var name = PN[t], pro = t > 8, base = pro ? E.BASE[t] : t, two = name.length === 2;
+    var inner = two ? '<span>' + name[0] + '</span><span>' + name[1] + '</span>' : name;
+    return '<div class="pw t' + base + (mine ? ' att' : ' def') + '"><div class="piece' + (pro ? ' pro' : '') + (two ? ' two' : '') + '">' + inner + '</div></div>';
+  }
+  function pcHTML(pc) {
+    if (!pc) return '';
+    var t = pc < 0 ? -pc : pc, side = pc > 0 ? 1 : -1;
+    if (t === 8 && side !== g.me) return pieceHTML(8, false).replace('>玉<', '>王<');
+    return pieceHTML(t, side === g.me);
+  }
+
+  /* ---------- 画面更新 ---------- */
+  function myTurn() { return g && !g.result && !view.review && view.pos.turn === g.me && !view.thinking; }
+  function render(full) {
+    var pos = view.pos, i, tgt = (view.sel && view.sel.targets) || {}, hint = view.hint;
+    if (full) { cells.forEach(function (c) { c._pc = undefined; }); renderCoords(); }
+    for (i = 0; i < 81; i++) {
+      var e = D(i), pc = E.at(pos, e), c = cells[i];
+      if (c._pc !== pc) { c.innerHTML = pcHTML(pc); c._pc = pc; }
+      var cls = 'cell';
+      if (STARS.indexOf(i) >= 0) cls += ' star';
+      if (view.last === e) cls += ' last';
+      if (view.sel && view.sel.from === e) cls += ' sel';
+      if (tgt[e]) cls += ' tgt' + (pc ? ' occ' : '');
+      if (hint && (hint.from === e || hint.to === e)) cls += ' hint' + (hint.to === e ? ' hint-to' : '');
+      c.className = cls;
+      c.setAttribute('aria-label', cellLabel(e, pc) + (tgt[e] ? '(ここに指せます)' : ''));
+    }
+    var isDrop = !!(view.sel && view.sel.drop);
+    elBoard.classList.toggle('drop', isDrop);
+    renderHands();
+    renderStatus();
+    renderKifu();
+    renderButtons();
+    renderInfo();
+    renderStats();
+    playAnim();
+  }
+  function cellLabel(e, pc) {
+    var base = sqText(e);
+    if (!pc) return base + ' 空き';
+    var t = pc < 0 ? -pc : pc;
+    return base + ' ' + ((pc > 0 ? 1 : -1) === g.me ? 'あなたの' : 'AIの') + PN[t];
+  }
+  function renderHands() {
+    var pos = view.pos, mine = E.hand(pos, g.me), ai = E.hand(pos, -g.me), html = '', t, any = false;
+    for (t = 7; t >= 1; t--) {
+      if (!mine[t]) continue;
+      any = true;
+      var on = view.sel && view.sel.drop === t, hint = view.hint && view.hint.drop === t;
+      html += '<button type="button" class="hpiece' + (on ? ' sel' : '') + (hint ? ' hint' : '') + '" data-t="' + t + '" aria-pressed="' + (on ? 'true' : 'false') +
+        '" aria-label="持ち駒 ' + PN[t] + ' ' + mine[t] + '枚">' + pieceHTML(t, true) + (mine[t] > 1 ? '<span class="n">' + mine[t] + '</span>' : '') + '</button>';
+    }
+    elHand.innerHTML = any ? html : '<span class="none">なし</span>';
+    var ah = '', any2 = false;
+    for (t = 7; t >= 1; t--) {
+      if (!ai[t]) continue;
+      any2 = true;
+      ah += '<span class="hpiece" role="img" aria-label="' + PN[t] + ' ' + ai[t] + '枚">' + pieceHTML(t, false) + (ai[t] > 1 ? '<span class="n">' + ai[t] + '</span>' : '') + '</span>';
+    }
+    elAHand.innerHTML = any2 ? ah : '<span class="none">なし</span>';
+    $('aiTray').classList.toggle('busy', view.thinking);
+  }
+  function setStatus(title, sub, kind) {
+    elStatus.className = 'status' + (kind ? ' ' + kind : '');
+    elStatus.innerHTML = '<div class="title">' + title + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '');
+  }
+  var RESULT_TEXT = { mate: '詰み', resign: '投了', sennichite: '千日手', perpetual: '連続王手の千日手', maxmoves: '400手に達したため' };
+  function renderStatus() {
+    $('thinking').classList.toggle('on', view.thinking);
+    if (view.review) {
+      var rv = view.review;
+      setStatus('振り返り　<span class="tcy">' + rv.idx + '</span>手目', rv.idx ? view.kifuAll[rv.idx - 1] : '開始局面', 'hint');
+      return;
+    }
+    if (g.result) {
+      var r = g.result, win = r.winner === g.me, lose = r.winner === -g.me;
+      var t = win ? 'あなたの勝ちです' : lose ? 'AIの勝ちです' : '引き分けです';
+      var sub = (r.reason === 'resign' ? (r.winner === g.me ? 'AIが投了しました。' : 'あなたが投了しました。') : RESULT_TEXT[r.reason] + 'で終局しました。') +
+        '(' + g.moves.length + '手)' + (g.hints || g.undos ? ' ヒント' + g.hints + '回・待った' + g.undos + '回。' : '') + '「振り返る」で一局を見直せます。';
+      setStatus(t, sub, win ? 'ok' : lose ? 'bad' : '');
+      return;
+    }
+    if (view.msg) { setStatus(view.msg.t, view.msg.s, view.msg.k); return; }
+    var chk = E.inCheck(view.pos);
+    if (view.thinking) setStatus('AIが考えています<span class="dots"><i>.</i><i>.</i><i>.</i></span>', chk ? '' : LV[g.level].name + 'のAIの番です。', '');
+    else if (view.pos.turn === g.me) setStatus(chk ? '王手です' : 'あなたの番です', chk ? '玉を逃がすか、王手をしている駒を取るか、間に駒を入れてください。' :
+      (g.moves.length < 2 ? '駒をタップすると、動かせるマスに点が出ます。' : ''), chk ? 'bad' : '');
+    else setStatus('AIの番です', '');
+  }
+  function renderKifu() {
+    var list = view.review ? view.kifuAll : view.kifu, rv = view.review;
+    $('kifuCount').textContent = list.length ? list.length + ' 手' : '';
+    if (!list.length) { elKifu.innerHTML = '<li class="empty">まだ指していません</li>'; return; }
+    elKifu.innerHTML = list.map(function (k, i) {
+      var cls = (i % 2 ? 'd' : 'a'), mark = '';
+      if (rv) {
+        if (i + 1 === rv.idx) cls += ' cur';
+        var q = rv.marks && rv.marks[i + 1];
+        if (q) { cls += ' ' + q; mark = '<em>' + (q === 'bad' ? '悪手' : '疑問') + '</em>'; }
+      }
+      return '<li class="' + cls + '" data-i="' + (i + 1) + '"><small>' + (i + 1) + '</small>' + k.replace(/[▲△]/, '') + mark + '</li>';
+    }).join('');
+    elKifu.classList.toggle('clk', !!rv);
+    var cur = elKifu.querySelector('.cur');
+    if (rv && cur) { var top = cur.offsetTop - elKifu.clientHeight / 2; elKifu.scrollTop = Math.max(0, top); }
+    else if (!rv) elKifu.scrollTop = elKifu.scrollHeight;
+    elKifu.classList.toggle('over', elKifu.scrollTop > 4);
+  }
+  elKifu.addEventListener('click', function (ev) {
+    var li = ev.target.closest('li[data-i]');
+    if (li && view.review) reviewGo(+li.dataset.i);
+  });
+  function renderButtons() {
+    var playing = g && !g.result && !view.review;
+    $('btnHint').disabled = !playing || !myTurn();
+    $('btnUndo').disabled = !playing || !canUndo();
+    $('btnResign').disabled = !playing;
+    $('gameControls').hidden = !!view.review;
+    $('btnReview').hidden = !g || !g.moves.length || !!view.review || !g.result;
+    $('btnCopy').hidden = !g || !g.moves.length;
+    $('btnNew').classList.toggle('ready', !!(g && g.result));
+  }
+  function renderInfo() {
+    var h = handiOf(g.handi), side = h.k !== 'hirate' ? '下手(あなた)' : g.me > 0 ? 'あなたが先手' : 'あなたが後手';
+    $('gameInfo').innerHTML = '<span class="gi-lv">' + LV[g.level].name + '</span><span>' + h.name + '</span><span>' + side + '</span>';
+    var vl = $('vLevel'), vn = $('vNo');
+    if (vl.textContent !== LV[g.level].name) { vl.textContent = LV[g.level].name; vl.classList.remove('swap'); void vl.offsetWidth; vl.classList.add('swap'); }
+    vn.textContent = (view.review ? view.review.idx : g.moves.length) + '手目';
+    $('aiTrayK').textContent = h.k !== 'hirate' ? 'AI(上手)の持駒' : 'AIの持駒';
+  }
+
+  /* ---------- 動き ---------- */
+  function rectOf(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  function playAnim() {
+    var a = view.anim; view.anim = null;
+    if (!a || REDUCE) return;
+    var pw = cells[D(a.to)].querySelector('.pw');
+    if (!pw || !pw.animate) return;
+    var to = rectOf(cells[D(a.to)]), dx = a.from.x - to.x, dy = a.from.y - to.y;
+    try {
+      pw.animate([{ translate: dx + 'px ' + dy + 'px', scale: a.drop ? '1.12' : '1.06', zIndex: 4 }, { translate: '0px 0px', scale: '1', zIndex: 4 }],
+        { duration: a.drop ? 320 : 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    } catch (e) { /* 動きなしで表示 */ }
+  }
+  function enterAnim() {
+    if (REDUCE) return;
+    var n = 0;
+    cells.forEach(function (c) {
+      var pw = c.querySelector('.pw');
+      if (!pw || !pw.animate) return;
+      try { pw.animate([{ opacity: 0, translate: '0px -8px' }, { opacity: 1, translate: '0px 0px' }], { duration: 320, delay: 20 + (n++) * 12, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); } catch (e) { /* なし */ }
+    });
+  }
+  function fromPoint(pos, m) {
+    if (E.mvDrop(m)) {
+      if (pos.turn === g.me) { var hb = elHand.querySelector('[data-t="' + E.mvDrop(m) + '"]'); if (hb) return rectOf(hb); }
+      var ab = elAHand.querySelector('.hpiece'); if (ab) return rectOf(ab);
+      return { x: rectOf(cells[D(E.mvTo(m))]).x, y: elBoard.getBoundingClientRect().top - 30 };
+    }
+    return rectOf(cells[D(E.mvFrom(m))]);
+  }
+
+  /* ---------- 選んで指す ---------- */
+  function select(sel) {
+    var ms = view.legal.filter(function (m) { return sel.drop ? E.mvDrop(m) === sel.drop : (!E.mvDrop(m) && E.mvFrom(m) === sel.from); });
+    sel.targets = {};
+    ms.forEach(function (m) { var t = E.mvTo(m); (sel.targets[t] = sel.targets[t] || []).push(m); });
+    view.sel = sel;
+  }
+  function onCell(sq) {
+    if (!myTurn()) { if (view.review) return; return; }
+    var pc = E.at(view.pos, sq);
+    if (view.sel && view.sel.targets[sq]) { tryMove(view.sel.targets[sq]); return; }
+    if (pc && (pc > 0 ? 1 : -1) === g.me) {
+      if (view.sel && view.sel.from === sq) view.sel = null; else select({ from: sq });
+    } else view.sel = null;
+    render();
+  }
+  function onHand(t) {
+    if (!myTurn()) return;
+    if (view.sel && view.sel.drop === t) view.sel = null; else select({ drop: t });
+    render();
+  }
+  var lastFocus = null;
+  function tryMove(ms) {
+    if (ms.length === 1) { playMove(ms[0]); return; }
+    var pc = E.at(view.pos, E.mvFrom(ms[0])), t = pc < 0 ? -pc : pc;
+    $('promoYes').innerHTML = pieceHTML(E.PROMO[t], true) + '成る';
+    $('promoNo').innerHTML = pieceHTML(t, true) + '成らない';
+    lastFocus = document.activeElement;
+    $('promo').hidden = false;
+    $('promoYes').onclick = function () { closePromo(); playMove(ms.filter(E.mvPromo)[0]); };
+    $('promoNo').onclick = function () { closePromo(); playMove(ms.filter(function (m) { return !E.mvPromo(m); })[0]); };
+    $('promoYes').focus();
+  }
+  function closePromo() { $('promo').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+
+  function playMove(m) {
+    var pos = view.pos;
+    view.anim = { from: fromPoint(pos, m), to: E.mvTo(m), drop: !!E.mvDrop(m) };
+    var cap = !E.mvDrop(m) && E.at(pos, E.mvTo(m));
+    g.moves.push(E.toUsi(m));
+    view.kifu.push(moveText(pos, m, view.last));
+    E.make(pos, m); pos.sp = 0;
+    view.keys.push(E.key(pos)); view.checks.push(E.inCheck(pos));
+    view.last = E.mvTo(m); view.sel = null; view.hint = null; view.msg = null;
+    view.legal = E.legalMoves(pos);
+    komaLater(cap ? 1 : 0.8);
+    saveGame();
+    render();
+    afterMove();
+  }
+
+  // 終局の判定。終わっていなければ AI の番なら考えさせる
+  function afterMove() {
+    var pos = view.pos, n = g.moves.length;
+    if (!g.result) {
+      if (!view.legal.length) g.result = { winner: -pos.turn, reason: 'mate' };
+      else {
+        var k = view.keys[n], cnt = 0, first = -1, i;
+        for (i = 0; i <= n; i++) if (view.keys[i] === k) { cnt++; if (first < 0) first = i; }
+        if (cnt >= 4) {
+          // first から n までの間、片方がずっと王手をかけていたら、その側の負け
+          var allS = true, allG = true;
+          for (i = first + 1; i <= n; i++) {
+            var mover = (sideAt(i - 1));
+            if (mover > 0 && !view.checks[i]) allS = false;
+            if (mover < 0 && !view.checks[i]) allG = false;
+          }
+          if (allS) g.result = { winner: -1, reason: 'perpetual' };
+          else if (allG) g.result = { winner: 1, reason: 'perpetual' };
+          else g.result = { winner: 0, reason: 'sennichite' };
+        } else if (n >= MAX_MOVES) g.result = { winner: 0, reason: 'maxmoves' };
+      }
+      if (g.result) { finish(); return; }
+    }
+    if (g.result) { render(); return; }
+    if (pos.turn !== g.me) aiMove();
+  }
+  // i 手目を指す前の手番(開始局面の手番から交互)
+  function sideAt(i) { var t0 = E.fromSfen(g.sfen).turn; return i % 2 ? -t0 : t0; }
+
+  function finish() {
+    recordResult();
+    saveGame();
+    if (g.result.reason === 'mate' && !REDUCE) {
+      elWrap.classList.add('mated');
+      var st = $('stamp'); st.classList.remove('on'); void st.offsetWidth; st.classList.add('on');
+    }
+    render();
+  }
+
+  /* ---------- AI ---------- */
+  var worker = null, reqId = 0, pending = null, workerOK = typeof Worker !== 'undefined';
+  function getWorker() {
+    if (!workerOK) return null;
+    if (worker) return worker;
+    try {
+      worker = new Worker('engine.js?v=1');
+      worker.onmessage = onWorker;
+      worker.onerror = function () { workerOK = false; worker = null; if (pending) { var p = pending; pending = null; runLocal(p); } };
+    } catch (e) { workerOK = false; worker = null; }
+    return worker;
+  }
+  function killWorker() { if (worker) { worker.terminate(); worker = null; } pending = null; }
+  function ttFresh() { killWorker(); }
+  function ask(q, cb) {
+    q.id = ++reqId; pending = { q: q, cb: cb, t0: Date.now() };
+    var w = getWorker();
+    if (w) w.postMessage(q); else runLocal(pending);
+  }
+  // Worker が使えないときはこの画面で考える(少し固まる)
+  function runLocal(p) {
+    setTimeout(function () {
+      if (pending !== p) return;
+      var q = p.q;
+      if (q.type === 'analyze') { pending = null; return; }
+      var pos = E.play(q.sfen, q.moves), r = E.think(pos, { level: q.type === 'hint' ? 'hint' : q.level });
+      onWorker({ data: { type: q.type, id: q.id, move: E.toUsi(r.move), score: r.score, depth: r.depth, pv: r.pv.map(E.toUsi), turn: pos.turn } });
+    }, 30);
+  }
+  function onWorker(ev) {
+    var d = ev.data;
+    if (!pending || d.id !== pending.q.id) return;
+    if (d.type === 'an') { pending.cb(d, false); return; }
+    var p = pending; pending = null;
+    p.cb(d, true, p);
+  }
+
+  function aiMove() {
+    if (g.result || view.thinking) return;
+    view.thinking = true; render();
+    var gid = g.started, n = g.moves.length;
+    ask({ type: 'go', sfen: g.sfen, moves: g.moves.slice(), level: g.level }, function (d, done, p) {
+      var wait = Math.max(0, (REDUCE ? 150 : 450) - (Date.now() - p.t0));
+      setTimeout(function () {
+        if (!g || g.started !== gid || g.moves.length !== n) return;
+        view.thinking = false;
+        if (d.type === 'error' || !d.move) { view.msg = { t: 'AIが指せませんでした', s: 'ページを読み込み直してください。', k: 'bad' }; render(); return; }
+        var m = E.fromUsi(view.pos, d.move);
+        if (!m) { view.msg = { t: 'AIが指せませんでした', s: 'ページを読み込み直してください。', k: 'bad' }; render(); return; }
+        // AI の点(AI から見た点)を、あなたから見た形勢にして出す
+        view.ev = { score: -d.score, ply: n + 1 };
+        renderEval();
+        playMove(m);
+      }, wait);
+    });
+  }
+
+  /* ---------- 形勢 ---------- */
+  var showEval = load('uaim.play.ev', false);
+  function renderEvalBtn() { $('btnEval').setAttribute('aria-pressed', showEval ? 'true' : 'false'); $('btnEval').textContent = showEval ? '評価値を隠す' : '評価値を表示'; }
+  $('btnEval').addEventListener('click', function () {
+    showEval = !showEval; save('uaim.play.ev', showEval); renderEvalBtn();
+    if (showEval && !view.ev && myTurn()) { view.ev = null; }
+    renderEval();
+  });
+  function winRate(score) { return 1 / (1 + Math.exp(-score / 600)); }
+  function evWords(p) {
+    var d = p - 0.5, a = Math.abs(d), w = d > 0;
+    if (a < 0.08) return '互角';
+    if (a < 0.22) return w ? 'やや有利' : 'やや不利';
+    if (a < 0.4) return w ? '有利' : '不利';
+    return w ? '勝勢' : '敗勢';
+  }
+  function scoreText(sc) {
+    if (sc > E.MATE - 1000) return '詰みあり';
+    if (sc < -E.MATE + 1000) return '詰まされる';
+    return (sc > 0 ? '+' : '') + sc;
+  }
+  function renderEval(score) {
+    var box = $('evbar'), sc = score != null ? score : view.ev ? view.ev.score : null;
+    box.hidden = !(showEval || view.review) || sc == null;
+    if (sc == null) return;
+    var p = winRate(Math.max(-4000, Math.min(4000, sc)));
+    $('evText').textContent = evWords(p);
+    $('evNum').textContent = '評価値 ' + scoreText(sc);
+    $('evFill').style.width = (p * 100).toFixed(1) + '%';
+  }
+
+  /* ---------- ヒント・待った・投了 ---------- */
+  $('btnHint').addEventListener('click', hint);
+  function hint() {
+    if (!myTurn()) return;
+    g.hints++; saveGame();
+    view.msg = { t: 'ヒントを考えています<span class="dots"><i>.</i><i>.</i><i>.</i></span>', s: '', k: 'hint' };
+    $('btnHint').disabled = true; renderStatus();
+    var gid = g.started, n = g.moves.length;
+    ask({ type: 'hint', sfen: g.sfen, moves: g.moves.slice() }, function (d) {
+      if (!g || g.started !== gid || g.moves.length !== n) return;
+      var m = d.move && E.fromUsi(view.pos, d.move);
+      if (!m) { view.msg = null; render(); return; }
+      view.hint = { from: E.mvDrop(m) ? -1 : E.mvFrom(m), to: E.mvTo(m), drop: E.mvDrop(m) };
+      view.ev = { score: d.score, ply: n };
+      renderEval();
+      var pv = textLine(view.pos, d.pv.slice(1, 4), E.mvTo(m));
+      view.msg = { t: 'ヒント　' + moveText(view.pos, m, view.last).replace(/[▲△]/, ''), s: 'AIならこう指します。' + (pv ? '読み筋: ' + pv : ''), k: 'hint' };
+      render();
+    });
+  }
+  // 局面 pos から usi の手を続けて、棋譜の文字にする(pos は変えない)
+  function textLine(pos0, list, prevTo) {
+    var pos = E.fromSfen(E.toSfen(pos0)), out = [], i, m;
+    for (i = 0; i < list.length; i++) {
+      m = E.fromUsi(pos, list[i]); if (!m) break;
+      out.push(moveText(pos, m, prevTo)); prevTo = E.mvTo(m); E.make(pos, m); pos.sp = 0;
+    }
+    return out.join(' ');
+  }
+
+  function canUndo() {
+    if (!g || g.result) return false;
+    var t0 = E.fromSfen(g.sfen).turn, n = g.moves.length;
+    // あなたの手が1つでもあれば戻せる
+    return n >= (t0 === g.me ? 1 : 2);
+  }
+  $('btnUndo').addEventListener('click', undo);
+  function undo() {
+    if (!canUndo()) return;
+    if (view.thinking) { killWorker(); view.thinking = false; }
+    else if (pending) killWorker();
+    // あなたの番になるまで戻し、少なくとも自分の手を1つ戻す
+    var t0 = E.fromSfen(g.sfen).turn, removedMine = false;
+    while (g.moves.length) {
+      var mover = g.moves.length % 2 ? t0 : -t0; // 最後の手を指した側
+      g.moves.pop();
+      if (mover === g.me) removedMine = true;
+      if (removedMine && sideAt(g.moves.length) === g.me) break;
+    }
+    g.undos++;
+    view.hint = null; view.sel = null; view.msg = { t: '待った', s: '1手戻しました。あなたの番です。', k: '' };
+    rebuild(); saveGame(); render(true);
+    if (view.pos.turn !== g.me) afterMove();
+  }
+
+  $('btnResign').addEventListener('click', function () {
+    if (!g || g.result) return;
+    confirmBox('投了しますか?', '投了する', '続ける', function () {
+      killWorker(); view.thinking = false;
+      g.result = { winner: -g.me, reason: 'resign' };
+      finish();
+    });
+  });
+  function confirmBox(q, yes, no, cb) {
+    $('confirmQ').textContent = q; $('confirmYes').textContent = yes; $('confirmNo').textContent = no;
+    lastFocus = document.activeElement;
+    $('confirm').hidden = false;
+    $('confirmYes').onclick = function () { $('confirm').hidden = true; cb(); };
+    $('confirmNo').onclick = function () { $('confirm').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); };
+    $('confirmNo').focus();
+  }
+
+  /* ---------- 振り返り ---------- */
+  $('btnReview').addEventListener('click', startReview);
+  function startReview() {
+    if (!g || !g.moves.length) return;
+    killWorker(); view.thinking = false; view.hint = null; view.sel = null;
+    rebuild();
+    view.kifuAll = view.kifu.slice();
+    view.review = { idx: g.moves.length, scores: g.analysis ? g.analysis.scores : null, best: g.analysis ? g.analysis.best : null, marks: null };
+    if (view.review.scores) makeMarks();
+    $('review').hidden = false;
+    reviewGo(g.moves.length);
+    $('review').scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' });
+  }
+  function endReview() {
+    if (!view.review) return;
+    killWorker();
+    view.review = null; $('review').hidden = true;
+    rebuild(); render(true); renderEval();
+  }
+  function reviewGo(i) {
+    var rv = view.review; if (!rv) return;
+    i = Math.max(0, Math.min(g.moves.length, i));
+    var prev = rv.idx;
+    rv.idx = i;
+    var pos = rebuild(i);
+    if (i === prev + 1 && i > 0) {
+      var p0 = E.play(g.sfen, g.moves.slice(0, i - 1)), m = E.fromUsi(p0, g.moves[i - 1]);
+      if (m) { view.anim = { from: fromPoint(p0, m), to: E.mvTo(m), drop: !!E.mvDrop(m) }; koma(0.7); }
+    }
+    render(Math.abs(i - prev) > 1 || i === prev);
+    $('rvPos').textContent = i + ' / ' + g.moves.length;
+    $('rvFirst').disabled = $('rvPrev').disabled = i === 0;
+    $('rvNext').disabled = $('rvLast').disabled = i === g.moves.length;
+    $('rvResume').disabled = !view.legal.length;
+    renderReviewNote();
+    drawGraph();
+  }
+  function renderReviewNote() {
+    var rv = view.review, i = rv.idx, html = '';
+    if (rv.scores && rv.scores[i] != null) {
+      var sc = rv.scores[i] * g.me;
+      renderEval(sc);
+      if (rv.best && rv.best[i] && rv.best[i].length) {
+        var line = textLine(view.pos, rv.best[i], view.last);
+        html += '<div><span class="k">AIの読み</span>' + line + '</div>';
+      }
+      var mk = rv.marks && rv.marks[i];
+      if (mk) {
+        var prevBest = rv.best[i - 1] && rv.best[i - 1][0];
+        var pb = prevBest ? textLine(E.play(g.sfen, g.moves.slice(0, i - 1)), [prevBest], i > 1 ? lastToAt(i - 1) : -1) : '';
+        html = '<div class="rv-' + mk + '"><span class="k">' + (mk === 'bad' ? '悪手' : '疑問手') + '</span>' + view.kifuAll[i - 1] + ' で形勢を損ねました。' + (pb ? 'AIのおすすめは ' + pb + '。' : '') + '</div>' + html;
+      }
+    } else {
+      $('evbar').hidden = true;
+      html = rv.running ? '' : '<div class="muted">「AIで解析する」と、形勢グラフと悪手の印が出ます(1手につき0.3秒ほど)。</div>';
+    }
+    $('rvNote').innerHTML = html;
+  }
+  function lastToAt(i) { if (!i) return -1; var p = E.play(g.sfen, g.moves.slice(0, i - 1)), m = E.fromUsi(p, g.moves[i - 1]); return m ? E.mvTo(m) : -1; }
+  ['rvFirst', 'rvPrev', 'rvNext', 'rvLast'].forEach(function (id) {
+    $(id).addEventListener('click', function () {
+      var rv = view.review; if (!rv) return;
+      reviewGo({ rvFirst: 0, rvPrev: rv.idx - 1, rvNext: rv.idx + 1, rvLast: g.moves.length }[id]);
+    });
+  });
+  $('rvResume').addEventListener('click', function () {
+    var rv = view.review; if (!rv) return;
+    var i = rv.idx;
+    confirmBox(i + '手目の局面から指し直しますか?', '指し直す', 'やめる', function () {
+      g.moves = g.moves.slice(0, i); g.result = null; g.rematch = true; g.analysis = null;
+      $('stamp').classList.remove('on'); elWrap.classList.remove('mated');
+      view.review = null; $('review').hidden = true; view.msg = { t: '指し直し', s: i + '手目から続けます。この対局は成績に入りません。', k: '' };
+      rebuild(); saveGame(); render(true);
+      afterMove();
+    });
+  });
+  $('rvAnalyze').addEventListener('click', analyze);
+  $('rvClose').addEventListener('click', endReview);
+  function analyze() {
+    var rv = view.review; if (!rv || rv.running) return;
+    rv.running = true; rv.scores = []; rv.best = []; rv.marks = {};
+    $('rvAnalyze').disabled = true;
+    var total = g.moves.length + 1, gid = g.started;
+    $('rvProg').textContent = '解析中 0%';
+    renderReviewNote();
+    ask({ type: 'analyze', sfen: g.sfen, moves: g.moves.slice(), ms: 300 }, function (d, done) {
+      if (!view.review || g.started !== gid) return;
+      if (d.type === 'an') {
+        rv.scores[d.i] = d.score; rv.best[d.i] = d.pv && d.pv.length ? d.pv : d.move ? [d.move] : [];
+        $('rvProg').textContent = '解析中 ' + Math.round((d.i + 1) / total * 100) + '%';
+        makeMarks(); drawGraph(); if (d.i === rv.idx || d.i === rv.idx - 1) renderReviewNote();
+        renderKifu();
+        return;
+      }
+      rv.running = false; $('rvAnalyze').disabled = false; $('rvAnalyze').textContent = 'もう一度解析する';
+      $('rvProg').textContent = '解析済み';
+      g.analysis = { scores: rv.scores, best: rv.best }; saveGame();
+      makeMarks(); drawGraph(); renderReviewNote(); renderKifu();
+      $('rvLegend').hidden = false;
+    });
+  }
+  // あなたの手のうち、勝率を大きく下げた手に印
+  function makeMarks() {
+    var rv = view.review, s = rv.scores, i, marks = {};
+    if (!s) return;
+    for (i = 1; i < s.length; i++) {
+      if (s[i] == null || s[i - 1] == null) continue;
+      if (sideAt(i - 1) !== g.me) continue;
+      var before = winRate(clampS(s[i - 1] * g.me)), after = winRate(clampS(s[i] * g.me)), drop = before - after;
+      if (drop >= 0.2) marks[i] = 'bad'; else if (drop >= 0.1) marks[i] = 'dub';
+    }
+    rv.marks = marks;
+    $('rvLegend').hidden = !Object.keys(marks).length && !rv.scores.length;
+  }
+  function clampS(v) { return Math.max(-4000, Math.min(4000, v)); }
+  function drawGraph() {
+    var rv = view.review, el = $('graph');
+    if (!rv) return;
+    var n = g.moves.length, Wd = 300, H = 92, s = rv.scores || [], i, pts = [], x, y;
+    var X = function (i) { return n ? (i / n) * Wd : 0; };
+    var svg = '<svg viewBox="0 0 ' + Wd + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="形勢グラフ(上があなたの有利)">';
+    svg += '<rect class="g-bg" x="0" y="0" width="' + Wd + '" height="' + H + '"/><line class="g-mid" x1="0" y1="' + H / 2 + '" x2="' + Wd + '" y2="' + H / 2 + '"/>';
+    for (i = 0; i <= n; i++) {
+      if (s[i] == null) continue;
+      x = X(i); y = H - winRate(clampS(s[i] * g.me)) * H;
+      pts.push([x, y]);
+    }
+    if (pts.length > 1) {
+      var d = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
+      svg += '<path class="g-area" d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + H / 2 + 'L0 ' + H / 2 + 'Z"/>';
+      svg += '<path class="g-line" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+    }
+    if (rv.marks) for (var k in rv.marks) {
+      if (s[k] == null) continue;
+      svg += '<circle class="g-' + rv.marks[k] + '" cx="' + X(+k).toFixed(1) + '" cy="' + (H - winRate(clampS(s[k] * g.me)) * H).toFixed(1) + '" r="3.2"/>';
+    }
+    svg += '<line class="g-cur" x1="' + X(rv.idx).toFixed(1) + '" y1="0" x2="' + X(rv.idx).toFixed(1) + '" y2="' + H + '" vector-effect="non-scaling-stroke"/>';
+    svg += '</svg><span class="g-lab g-up">あなた有利</span><span class="g-lab g-dn">AI有利</span>';
+    el.innerHTML = svg;
+  }
+  $('graph').addEventListener('click', function (ev) {
+    if (!view.review) return;
+    var r = this.getBoundingClientRect();
+    reviewGo(Math.round((ev.clientX - r.left) / r.width * g.moves.length));
+  });
+
+  /* ---------- 棋譜のコピー(KIF) ---------- */
+  $('btnCopy').addEventListener('click', function () {
+    var text = kifText(), btn = this;
+    function done(ok) { btn.textContent = ok ? 'コピーしました' : 'コピーできませんでした'; setTimeout(function () { btn.textContent = '棋譜をコピー(KIF)'; }, 1800); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+    else done(fallbackCopy(text));
+  });
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta); return ok;
+  }
+  function pad(n, w) { n = '' + n; while (n.length < w) n = ' ' + n; return n; }
+  function kifText() {
+    var d = new Date(g.started), z = function (v) { return (v < 10 ? '0' : '') + v; };
+    var h = handiOf(g.handi), ai = 'AI(' + LV[g.level].name + ')', you = 'あなた';
+    var sen = h.k === 'hirate' ? (g.me > 0 ? you : ai) : you, go = h.k === 'hirate' ? (g.me > 0 ? ai : you) : ai;
+    var out = ['# KIF形式棋譜ファイル', '# U-AIM 将棋 AI対局 https://shogi.u-aim.com/play/',
+      '開始日時：' + d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()),
+      '手合割：' + h.name, (h.k === 'hirate' ? '先手：' : '下手：') + sen, (h.k === 'hirate' ? '後手：' : '上手：') + go,
+      '手数----指手---------消費時間--'];
+    var pos = E.fromSfen(g.sfen), prevTo = -1, i;
+    for (i = 0; i < g.moves.length; i++) {
+      var m = E.fromUsi(pos, g.moves[i]); if (!m) break;
+      var t = moveText(pos, m, prevTo, true).replace(/[▲△]/, '').replace('同　', '同　');
+      out.push(pad(i + 1, 4) + ' ' + t);
+      prevTo = E.mvTo(m); E.make(pos, m); pos.sp = 0;
+    }
+    if (g.result) {
+      var r = g.result, n = g.moves.length;
+      var endWord = { mate: '詰み', resign: '投了', sennichite: '千日手', perpetual: '反則負け', maxmoves: '持将棋' }[r.reason];
+      if (r.reason !== 'mate') out.push(pad(n + 1, 4) + ' ' + endWord);
+      var winName = r.winner > 0 ? (h.k === 'hirate' ? '先手' : '下手') : (h.k === 'hirate' ? '後手' : '上手');
+      out.push(r.winner ? 'まで' + n + '手で' + winName + 'の勝ち' : 'まで' + n + '手で引き分け');
+    }
+    return out.join('\n') + '\n';
+  }
+
+  /* ---------- 設定 ---------- */
+  var setupSel = { level: pref.level, handi: pref.handi, side: pref.side };
+  function openSetup(first) {
+    setupSel = { level: g ? g.level : pref.level, handi: g ? g.handi : pref.handi, side: pref.side };
+    renderSetup();
+    $('setupClose').hidden = !!first;
+    lastFocus = document.activeElement;
+    $('setup').hidden = false;
+    setTimeout(function () { var b = $('setup').querySelector('.su-lv[aria-checked="true"]'); if (b) b.focus(); }, 30);
+  }
+  function closeSetup() { $('setup').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  function renderSetup() {
+    var i, html = '';
+    for (i = 1; i <= 6; i++) {
+      var r = rec(i), on = setupSel.level === i;
+      html += '<button type="button" role="radio" class="su-lv" data-lv="' + i + '" aria-checked="' + on + '"><span class="su-n">' + i + '</span><b>' + LV[i].name +
+        '</b><small>' + LV[i].sub + '</small><em>' + (r.w + r.l + r.d ? r.w + '勝' + r.l + '敗' : '') + '</em></button>';
+    }
+    $('suLevels').innerHTML = html;
+    $('suHandi').innerHTML = HANDI.map(function (h) {
+      return '<button type="button" role="radio" class="su-chip" data-h="' + h.k + '" aria-checked="' + (setupSel.handi === h.k) + '">' + h.name + '</button>';
+    }).join('');
+    var sides = [['sente', '先手'], ['gote', '後手'], ['random', '振り駒']];
+    $('suSide').innerHTML = sides.map(function (s) {
+      return '<button type="button" role="radio" class="su-chip" data-s="' + s[0] + '" aria-checked="' + (setupSel.side === s[0]) + '">' + s[1] + '</button>';
+    }).join('');
+    $('suSideSec').classList.toggle('off', setupSel.handi !== 'hirate');
+    $('suSideSec').querySelector('legend').textContent = setupSel.handi !== 'hirate' ? 'あなたの手番(駒落ちはAIが先に指します)' : 'あなたの手番';
+  }
+  $('suLevels').addEventListener('click', function (ev) { var b = ev.target.closest('[data-lv]'); if (b) { setupSel.level = +b.dataset.lv; renderSetup(); $('suLevels').querySelector('[data-lv="' + b.dataset.lv + '"]').focus(); } });
+  $('suHandi').addEventListener('click', function (ev) { var b = ev.target.closest('[data-h]'); if (b) { setupSel.handi = b.dataset.h; renderSetup(); } });
+  $('suSide').addEventListener('click', function (ev) { var b = ev.target.closest('[data-s]'); if (b && setupSel.handi === 'hirate') { setupSel.side = b.dataset.s; renderSetup(); } });
+  $('setupClose').addEventListener('click', closeSetup);
+  $('setup').addEventListener('click', function (ev) { if (ev.target === this && !$('setupClose').hidden) closeSetup(); });
+  $('setupGo').addEventListener('click', function () {
+    pref = { level: setupSel.level, handi: setupSel.handi, side: setupSel.side }; save(PREF_KEY, pref);
+    var start = function () { $('setup').hidden = true; newGame(pref.level, pref.handi, pref.side); };
+    if (g && !g.result && g.moves.length > 1 && !g.rematch) {
+      $('setup').hidden = true;
+      confirmBox('今の対局をやめて、新しく始めますか?(負けとして記録します)', '新しく始める', 'やめる', function () {
+        g.result = { winner: -g.me, reason: 'resign' }; recordResult(); start();
+      });
+    } else start();
+  });
+  $('btnSetup').addEventListener('click', function () { openSetup(false); });
+  $('btnNew').addEventListener('click', function () { openSetup(false); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') {
+      if (!$('promo').hidden) { closePromo(); return; }
+      if (!$('confirm').hidden) { $('confirmNo').click(); return; }
+      if (!$('setup').hidden && !$('setupClose').hidden) { closeSetup(); return; }
+      if (view.review) { endReview(); return; }
+    }
+    if (ev.target.closest && ev.target.closest('input,textarea,select,.dialog')) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var k = ev.key.toLowerCase();
+    if (k === 'h') hint();
+    else if (k === 'u') undo();
+    else if (view.review && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && !(ev.target.closest && ev.target.closest('.board'))) {
+      ev.preventDefault(); reviewGo(view.review.idx + (ev.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
+
+  /* ---------- 強さの表 ---------- */
+  (function () {
+    var html = '', i;
+    for (i = 1; i <= 6; i++) html += '<li><span class="lt-n">' + i + '</span><b>' + LV[i].name + '</b><span class="lt-sub">' + LV[i].sub + '</span><p>' + LV[i].desc + '</p></li>';
+    $('lvTable').innerHTML = html;
+  })();
+
+  /* ---------- 始まり ---------- */
+  renderSound();
+  var saved = load(GAME_KEY, null);
+  if (saved && saved.v === 1 && saved.sfen && Array.isArray(saved.moves) && LV[saved.level]) {
+    g = saved;
+    rebuild();
+    if (!g.result) view.msg = { t: '前回の続きです', s: g.moves.length + '手目まで指してあります。' + (view.pos.turn === g.me ? 'あなたの番です。' : ''), k: '' };
+    render(true);
+    if (g.result) { if (g.result.reason === 'mate') elWrap.classList.add('mated'); }
+    else afterMove();
+  } else {
+    g = { v: 1, sfen: E.START, handi: 'hirate', level: pref.level, me: 1, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: true, rematch: true, idle: true };
+    rebuild();
+    view.msg = { t: '強さを選んで対局開始', s: '「新しい対局」から強さ・手合・手番を選べます。', k: '' };
+    render(true);
+    openSetup(true);
+  }
+  renderEvalBtn();
+  renderEval();
+})();

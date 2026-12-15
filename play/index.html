@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI対局 | ブラウザで将棋AIと一局 無料・登録なし・6段階の強さ | U-AIM</title>
+<meta name="description" content="ブラウザだけで将棋AIと対局できます。入門から最強まで6段階の強さ、駒落ち、待った、ヒント、対局後の振り返り(形勢グラフと悪手の指摘)、棋譜のコピーに対応。登録なし・無料で、スマホでも指せます。">
+<link rel="canonical" href="https://shogi.u-aim.com/play/">
+<meta name="theme-color" content="#f1ece2">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="U-AIM 詰将棋">
+<meta property="og:title" content="AI対局 | ブラウザで将棋AIと一局">
+<meta property="og:description" content="入門から最強まで6段階。待った・ヒント・対局後の振り返りつき。登録なし・無料。">
+<meta property="og:url" content="https://shogi.u-aim.com/play/">
+<meta property="og:image" content="https://shogi.u-aim.com/og.jpg?v=9940">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../style.css?v=20261213b">
+<link rel="stylesheet" href="play.css?v=1">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AI対局 | U-AIM 将棋","url":"https://shogi.u-aim.com/play/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"ブラウザで将棋AIと対局。入門から最強まで6段階、駒落ち、待った、ヒント、対局後の振り返りつき。"}</script>
+</head>
+<body class="m-play">
+<a class="skip" href="#board">盤へ移動</a>
+
+<header class="top">
+  <a class="brand" href="../" aria-label="詰将棋 トップ">
+    <span class="seal" aria-hidden="true">対</span>
+    <span class="brand-t"><b>AI対局</b><small>Play vs AI</small></span>
+  </a>
+  <div class="tprog">
+    <span class="tprog-n" id="recAll">対戦成績 <b>0</b>勝 <b>0</b>敗</span>
+  </div>
+  <button class="snd" id="btnSound" type="button" aria-pressed="true"><i aria-hidden="true"><b></b><b></b><b></b></i>駒音</button>
+  <a class="family" href="https://u-aim.com/">U-AIM<span aria-hidden="true"> ↗</span></a>
+</header>
+
+<main>
+  <div class="lvrow">
+    <nav class="modes" aria-label="遊び方の種類">
+      <a class="mode" href="../">詰将棋</a>
+      <a class="mode" href="../#h1-1">必至</a>
+      <a class="mode" href="../uke/">受け</a>
+      <a class="mode on" href="./" aria-current="page">AI対局</a>
+    </nav>
+    <div class="gameinfo" id="gameInfo" aria-live="polite"></div>
+  </div>
+
+  <section class="play" aria-label="対局">
+    <div class="vtitle" aria-hidden="true">
+      <span class="vt-level" id="vLevel"></span>
+      <span class="vt-no" id="vNo"></span>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="tray tray-def" id="aiTray">
+        <span class="tray-k" id="aiTrayK">AIの持駒</span>
+        <div class="hand ro" id="ahand" aria-label="AIの持ち駒"></div>
+      </div>
+
+      <div class="boardarea">
+        <div class="files" id="files" aria-hidden="true"></div>
+        <div class="boardrow">
+          <div class="boardwrap" id="boardwrap">
+            <div class="board" id="board" role="grid" aria-label="将棋盤(あなたの側から見た盤)"></div>
+            <div class="stamp" id="stamp" aria-hidden="true"><span>詰</span></div>
+            <div class="thinking" id="thinking" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+          <div class="ranks" id="ranks" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="tray tray-att">
+        <span class="tray-k">あなたの持駒</span>
+        <div class="hand" id="hand" aria-label="あなたの持ち駒"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="evbar" id="evbar" hidden>
+        <div class="ev-k"><span>形勢</span><b id="evText">互角</b><small id="evNum"></small></div>
+        <div class="ev-track" aria-hidden="true"><i id="evFill"></i></div>
+      </div>
+
+      <div class="controls" id="gameControls">
+        <button id="btnHint" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8a4.6 4.6 0 0 0-2.7 8.3V12h5.4v-1.9A4.6 4.6 0 0 0 8 1.8ZM6 14.2h4"/></svg>ヒント</button>
+        <button id="btnUndo" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 3.2 2.4 6.4l3.2 3.2M2.6 6.4h6.6a4.3 4.3 0 0 1 0 8.6H6.4"/></svg>待った</button>
+        <button id="btnResign" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 14.6V1.6M3.4 2.2h8.8l-2 3 2 3H3.4"/></svg>投了</button>
+      </div>
+
+      <div class="nav">
+        <button id="btnSetup" type="button"><span aria-hidden="true">⚙</span><span class="pv">設定</span></button>
+        <button id="btnNew" type="button" class="primary"><span>新しい対局</span><span aria-hidden="true">→</span></button>
+      </div>
+
+      <div class="review" id="review" hidden>
+        <div class="rv-h">
+          <span>振り返り</span>
+          <small id="rvProg"></small>
+          <button type="button" class="rv-x" id="rvClose">閉じる</button>
+        </div>
+        <div class="graph" id="graph" aria-label="形勢グラフ"></div>
+        <div class="rv-legend" id="rvLegend" hidden><span class="lg-bad">悪手</span><span class="lg-dub">疑問手</span><span class="lg-me">あなたの手</span></div>
+        <div class="rv-nav">
+          <button type="button" id="rvFirst" aria-label="最初の局面">⏮</button>
+          <button type="button" id="rvPrev" aria-label="1手戻る">◀</button>
+          <span class="rv-pos" id="rvPos"></span>
+          <button type="button" id="rvNext" aria-label="1手進む">▶</button>
+          <button type="button" id="rvLast" aria-label="最後の局面">⏭</button>
+        </div>
+        <div class="rv-note" id="rvNote"></div>
+        <div class="rv-btns">
+          <button type="button" id="rvAnalyze">AIで解析する</button>
+          <button type="button" id="rvResume">この局面から指し直す</button>
+        </div>
+      </div>
+
+      <div class="kifu-wrap">
+        <div class="kifu-h"><span>棋譜</span><small id="kifuCount"></small></div>
+        <ol class="kifu" id="kifu"></ol>
+        <div class="kifu-tools">
+          <button type="button" id="btnReview">振り返る</button>
+          <button type="button" id="btnCopy">棋譜をコピー(KIF)</button>
+          <button type="button" id="btnEval" aria-pressed="false">評価値を表示</button>
+        </div>
+      </div>
+
+      <div class="pfoot" aria-hidden="true">
+        <div class="pf-k" id="pfLabel">この強さとの成績</div>
+        <div class="pf-n" id="pfRec"><b>0</b><span>勝</span><b>0</b><span>敗</span></div>
+        <p class="pf-keys"><kbd>H</kbd>ヒント<kbd>U</kbd>待った<kbd>←</kbd><kbd>→</kbd>振り返り</p>
+      </div>
+    </div>
+  </section>
+
+  <aside class="ad" id="adSlot" hidden aria-label="広告"></aside>
+
+  <section class="rules" aria-labelledby="lvH">
+    <div class="sec-h">
+      <span class="sec-no" aria-hidden="true">壱</span>
+      <h2 id="lvH">強さは6段階</h2>
+      <p class="sec-sub">AIはこのページの中だけで動きます。強い段階ほど長く読みます(最強で1手に最大8秒ほど)。</p>
+    </div>
+    <ol class="lvtable" id="lvTable"></ol>
+  </section>
+
+  <section class="rules" aria-labelledby="rulesH">
+    <div class="sec-h">
+      <span class="sec-no" aria-hidden="true">弐</span>
+      <h2 id="rulesH">遊び方</h2>
+      <p class="sec-sub">強さと手番を選んで「対局開始」。駒をタップして、点の出たマスをタップすると指せます。</p>
+    </div>
+    <ol class="steps">
+      <li><b>待った・ヒント</b><p>「待った」で自分の手を1手戻せます。「ヒント」はAIがあなたの代わりに考えた手を盤に光らせます。何回使っても大丈夫です。</p></li>
+      <li><b>駒落ち</b><p>AIが駒を落として(減らして)指す駒落ちも選べます。香落ちから六枚落ちまで。駒落ちはAI(上手)が先に指します。</p></li>
+      <li><b>振り返り</b><p>対局が終わったら「振り返る」で1手ずつ戻して見られます。「AIで解析する」と形勢グラフが出て、形勢を大きく損ねた手に印が付きます。</p></li>
+    </ol>
+    <dl class="notes">
+      <div><dt>反則</dt><dd>二歩、打ち歩詰め、行き所のない駒、王手を放っておく手は、はじめから指せないようになっています。</dd></div>
+      <div><dt>千日手</dt><dd>同じ局面が4回出たら引き分けです。王手を続けて千日手にした側は負けになります。400手で決着がつかないときも引き分けです。</dd></div>
+      <div><dt>記録</dt><dd>指しかけの対局と成績は、この端末のブラウザに保存されます。ページを閉じても続きから指せます。登録はいりません。</dd></div>
+      <div><dt>AI</dt><dd>このサイト用に作った将棋エンジンです。あなたの端末の中で読むので、指し手がどこかに送られることはありません。読みの深さは端末の速さで少し変わります。</dd></div>
+    </dl>
+  </section>
+
+  <section class="kgo" aria-labelledby="tsH">
+    <div class="sec-h">
+      <span class="sec-no" aria-hidden="true">参</span>
+      <h2 id="tsH">終盤を鍛える</h2>
+      <p class="sec-sub">寄せと受けの力は、詰将棋・必至・受けの問題で伸ばせます。</p>
+    </div>
+    <a class="kgo-card" href="../">
+      <span class="kgo-list plain" aria-hidden="true"><span>詰将棋</span><span>必至</span><span>受けの手筋</span><span>将棋の格言</span></span>
+      <span class="kgo-go">問題を解く<span aria-hidden="true">→</span></span>
+    </a>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="foot-big" aria-hidden="true"><span>一手、</span><span>また一手。</span></p>
+  <div class="foot-row">
+    <nav class="foot-links" aria-label="U-AIMのサイト">
+      <a href="../">詰将棋・必至</a>
+      <a href="../uke/">受けの手筋</a>
+      <a href="../kakugen/">将棋の格言</a>
+      <a href="https://u-aim.com/">U-AIM</a>
+      <a href="https://aim.u-aim.com/">AIM UNIVERSITY</a>
+      <a href="https://lang.u-aim.com/">ことばラボ</a>
+      <a href="https://spirit.u-aim.com/">ミュオン</a>
+      <a href="https://app.u-aim.com/">アプリ</a>
+    </nav>
+    <p class="foot-meta"><a href="https://u-aim.com/privacy/">プライバシーポリシー</a><span>© U-AIM</span></p>
+  </div>
+</footer>
+
+<div class="overlay" id="promo" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="promoQ">
+    <p id="promoQ">成りますか?</p>
+    <div class="dialog-btns">
+      <button id="promoYes" type="button" class="primary"></button>
+      <button id="promoNo" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="confirm" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmQ">
+    <p id="confirmQ"></p>
+    <div class="dialog-btns cf">
+      <button id="confirmYes" type="button" class="primary"></button>
+      <button id="confirmNo" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay setup-ov" id="setup" hidden>
+  <div class="dialog setup" role="dialog" aria-modal="true" aria-labelledby="setupH">
+    <div class="su-h">
+      <h2 id="setupH">AIと対局</h2>
+      <button type="button" class="su-x" id="setupClose" aria-label="閉じる">×</button>
+    </div>
+    <fieldset class="su-sec">
+      <legend>強さ</legend>
+      <div class="su-levels" id="suLevels" role="radiogroup" aria-label="強さ"></div>
+    </fieldset>
+    <fieldset class="su-sec">
+      <legend>手合</legend>
+      <div class="su-chips" id="suHandi" role="radiogroup" aria-label="手合"></div>
+    </fieldset>
+    <fieldset class="su-sec" id="suSideSec">
+      <legend>あなたの手番</legend>
+      <div class="su-chips" id="suSide" role="radiogroup" aria-label="手番"></div>
+    </fieldset>
+    <button type="button" class="su-go primary" id="setupGo"><span>対局開始</span><span aria-hidden="true">→</span></button>
+  </div>
+</div>
+
+<script src="../ads.js"></script>
+<script src="engine.js?v=1"></script>
+<script src="play.js?v=1"></script>
+</body>
+</html>

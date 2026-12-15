@@ -192,3 +192,20 @@ a.mode { text-decoration: none; display: inline-flex; align-items: baseline; }
   .m-play.playing #btnSetup { padding-left: 14px; padding-right: 14px; }
   .m-play:not(.playing) .dock .controls { display: none; }
 }
+
+/* 悪手の指摘 */
+.status.coach { border-left-color: var(--shu); }
+.status .cbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.status .cbtns button {
+  font-size: 14px; letter-spacing: .04em; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; cursor: pointer;
+  transition: background-color .2s, color .2s;
+}
+.status .cbtns button:hover { background: var(--paper-2); }
+.status .cbtns button.primary { background: var(--ink); color: var(--paper); }
+.status .cbtns button.primary:hover { background: var(--shu); border-color: var(--shu); }
+.status .cnote { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--ink-2); animation: pop .25s var(--ease); }
+.status .cnote b { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 0 6px; margin-right: 8px; border-radius: 3px; background: var(--kaya); color: #3a2208; vertical-align: 1px; }
+.kifu li.worst em { background: #7a1a10; color: #fff6ec; }
+#btnCoach[aria-pressed="true"] { background: var(--paper-2); }
+@media (min-width: 760px) { .m-play .steps { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1180px) { .m-play .steps { grid-template-columns: repeat(4, 1fr); } }

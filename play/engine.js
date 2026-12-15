@@ -584,7 +584,8 @@
     4: { depth: 4, useQ: true, noise: 0, ms: 800, minDepth: 2 },
     5: { depth: 64, useQ: true, noise: 0, ms: 1500, minDepth: 4 },
     6: { depth: 64, useQ: true, noise: 0, ms: 6000, minDepth: 5 },
-    hint: { depth: 64, useQ: true, noise: 0, ms: 1500, minDepth: 3 }
+    hint: { depth: 64, useQ: true, noise: 0, ms: 1500, minDepth: 3 },
+    coach: { depth: 64, useQ: true, noise: 0, ms: 700, minDepth: 3 }
   };
 
   function rootScores(pos, depth) {
@@ -667,10 +668,31 @@
     return pos;
   }
 
+  // 悪手の判定用。指す前の局面のいちばんよい手と点(best)と、指したあとの局面の点を返す。
+  // 点はどちらも「指した側から見た点」。best は前に調べた結果を渡せば読み直さない。
+  function judge(sfen, moves, played, best, ms) {
+    var pos = play(sfen, moves), out = {};
+    if (!best) {
+      var r = think(pos, { level: 'coach', ms: ms, analyze: true });
+      best = { move: toUsi(r.move), score: r.score, pv: (r.pv || []).slice(0, 4).map(toUsi) };
+    }
+    out.best = best;
+    var m = fromUsi(pos, played);
+    if (!m) return null;
+    if (played === best.move) { out.after = best.score; return out; }
+    make(pos, m); pos.sp = 0;
+    var L = legalMoves(pos);
+    if (!L.length) { out.after = MATE; return out; }
+    var r2 = think(pos, { level: 'coach', ms: ms, analyze: true });
+    out.after = -r2.score;
+    out.reply = toUsi(r2.move);
+    return out;
+  }
+
   var API = {
     START: START, MATE: MATE, LEVELS: LEVELS, PROMO: PROMO, BASE: BASE,
     fromSfen: fromSfen, toSfen: toSfen, play: play, legalMoves: legalMoves, make: make, unmake: unmake,
-    inCheck: inCheck, toUsi: toUsi, fromUsi: fromUsi, think: think, perft: perft, evaluate: evaluate, ttClear: ttClear,
+    inCheck: inCheck, toUsi: toUsi, fromUsi: fromUsi, think: think, judge: judge, perft: perft, evaluate: evaluate, ttClear: ttClear,
     TO81: TO81, FROM81: FROM81,
     mvFrom: function (m) { return (m >> 17) & 15 ? -1 : TO81[m & 255]; },
     mvTo: function (m) { return TO81[(m >> 8) & 255]; },
@@ -694,6 +716,11 @@
           var r = think(pos, { level: q.type === 'hint' ? 'hint' : q.level, ms: q.ms });
           self.postMessage({ type: q.type, id: q.id, move: toUsi(r.move), score: r.score, depth: r.depth, nodes: r.nodes,
             pv: r.pv.map(toUsi), turn: pos.turn });
+        } else if (q.type === 'best') {
+          var pb = play(q.sfen, q.moves), rb = think(pb, { level: 'coach', ms: q.ms, analyze: true });
+          self.postMessage({ type: 'best', id: q.id, move: toUsi(rb.move), score: rb.score, pv: (rb.pv || []).slice(0, 4).map(toUsi) });
+        } else if (q.type === 'judge') {
+          self.postMessage({ type: 'judge', id: q.id, r: judge(q.sfen, q.moves, q.played, q.best, q.ms) });
         } else if (q.type === 'analyze') {
           var p0 = fromSfen(q.sfen), k;
           ttClear();

@@ -47,7 +47,8 @@
     var h = handiOf(handiKey), me = 1;
     if (h.k === 'hirate') me = sideKey === 'gote' ? -1 : sideKey === 'random' ? (Math.random() < 0.5 ? 1 : -1) : 1;
     g = { v: 1, sfen: h.sfen, handi: h.k, level: level, me: me, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: false, rematch: false };
-    view.review = null; view.hint = null; view.sel = null; view.ev = null; view.msg = null;
+    view.review = null; view.hint = null; view.sel = null; view.ev = null; view.msg = null; view.coach = null; view.note = null;
+    coach.best = {}; coach.job = null;
     ttFresh();
     rebuild();
     saveGame();
@@ -245,9 +246,9 @@
     elAHand.innerHTML = any2 ? ah : '<span class="none">なし</span>';
     $('aiTray').classList.toggle('busy', view.thinking);
   }
-  function setStatus(title, sub, kind) {
+  function setStatus(title, sub, kind, extra) {
     elStatus.className = 'status' + (kind ? ' ' + kind : '');
-    elStatus.innerHTML = '<div class="title">' + title + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '');
+    elStatus.innerHTML = '<div class="title">' + title + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + (extra || '');
   }
   var RESULT_TEXT = { mate: '詰み', resign: '投了', sennichite: '千日手', perpetual: '連続王手の千日手', maxmoves: '400手に達したため' };
   function renderStatus() {
@@ -265,11 +266,12 @@
       setStatus(t, sub, win ? 'ok' : lose ? 'bad' : '');
       return;
     }
+    if (view.coach) { renderCoach(); return; }
     if (view.msg) { setStatus(view.msg.t, view.msg.s, view.msg.k); return; }
     var chk = E.inCheck(view.pos);
     if (view.thinking) setStatus('AIが考えています<span class="dots"><i>.</i><i>.</i><i>.</i></span>', chk ? '' : LV[g.level].name + 'のAIの番です。', '');
     else if (view.pos.turn === g.me) setStatus(chk ? '王手です' : 'あなたの番です', chk ? '玉を逃がすか、王手をしている駒を取るか、間に駒を入れてください。' :
-      (g.moves.length < 2 ? '駒をタップすると、動かせるマスに点が出ます。' : ''), chk ? 'bad' : '');
+      (g.moves.length < 2 ? '駒をタップすると、動かせるマスに点が出ます。' : ''), chk ? 'bad' : '', noteHTML());
     else setStatus('AIの番です', '');
   }
   function renderKifu() {
@@ -278,11 +280,9 @@
     if (!list.length) { elKifu.innerHTML = '<li class="empty">まだ指していません</li>'; return; }
     elKifu.innerHTML = list.map(function (k, i) {
       var cls = (i % 2 ? 'd' : 'a'), mark = '';
-      if (rv) {
-        if (i + 1 === rv.idx) cls += ' cur';
-        var q = rv.marks && rv.marks[i + 1];
-        if (q) { cls += ' ' + q; mark = '<em>' + (q === 'bad' ? '悪手' : '疑問') + '</em>'; }
-      }
+      var q = rv ? rv.marks && rv.marks[i + 1] : g.marks && g.marks[i + 1];
+      if (rv && i + 1 === rv.idx) cls += ' cur';
+      if (q) { cls += ' ' + q; mark = '<em>' + MARK_TEXT[q] + '</em>'; }
       return '<li class="' + cls + '" data-i="' + (i + 1) + '"><small>' + (i + 1) + '</small>' + k.replace(/[▲△]/, '') + mark + '</li>';
     }).join('');
     elKifu.classList.toggle('clk', !!rv);
@@ -382,7 +382,8 @@
   function closePromo() { $('promo').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
 
   function playMove(m) {
-    var pos = view.pos;
+    var pos = view.pos, mine = pos.turn === g.me, n0 = g.moves.length;
+    if (mine) { view.note = null; if (g.marks) delete g.marks[n0 + 1]; }
     view.anim = { from: fromPoint(pos, m), to: E.mvTo(m), drop: !!E.mvDrop(m) };
     var cap = !E.mvDrop(m) && E.at(pos, E.mvTo(m));
     g.moves.push(E.toUsi(m));
@@ -391,6 +392,7 @@
     view.keys.push(E.key(pos)); view.checks.push(E.inCheck(pos));
     view.last = E.mvTo(m); view.sel = null; view.hint = null; view.msg = null;
     view.legal = E.legalMoves(pos);
+    if (mine && coachOn && !view.review && view.legal.length) coachJudge(n0, g.moves[n0]);
     komaLater(cap ? 1 : 0.8);
     saveGame();
     render();
@@ -421,7 +423,7 @@
       if (g.result) { finish(); return; }
     }
     if (g.result) { render(); return; }
-    if (pos.turn !== g.me) aiMove();
+    if (pos.turn !== g.me) aiMove(); else coachPrep();
   }
   // i 手目を指す前の手番(開始局面の手番から交互)
   function sideAt(i) { var t0 = E.fromSfen(g.sfen).turn; return i % 2 ? -t0 : t0; }
@@ -442,7 +444,7 @@
     if (!workerOK) return null;
     if (worker) return worker;
     try {
-      worker = new Worker('engine.js?v=1');
+      worker = new Worker('engine.js?v=2');
       worker.onmessage = onWorker;
       worker.onerror = function () { workerOK = false; worker = null; if (pending) { var p = pending; pending = null; runLocal(p); } };
     } catch (e) { workerOK = false; worker = null; }
@@ -479,9 +481,21 @@
     var gid = g.started, n = g.moves.length;
     ask({ type: 'go', sfen: g.sfen, moves: g.moves.slice(), level: g.level }, function (d, done, p) {
       var wait = Math.max(0, (REDUCE ? 150 : 450) - (Date.now() - p.t0));
-      setTimeout(function () {
+      setTimeout(function () { coachThen(n, gid, go); }, wait);
+      function go() {
         if (!g || g.started !== gid || g.moves.length !== n) return;
+        var res = coach.job && coach.job.n === n - 1 && coachOn ? coach.job.res : null;
         view.thinking = false;
+        if (res && d.move && (res.kind === 'bad' || res.kind === 'worst')) {
+          // 悪手: AIはまだ指さずに、指し直すか続けるかを聞く
+          view.coach = { res: res, ai: d.move, aiScore: -d.score, n: n };
+          view.ev = { score: res.af, ply: n };
+          renderEval();
+          render();
+          if (window.innerWidth < 980) elStatus.scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' });
+          return;
+        }
+        if (res && res.kind === 'dub') view.note = res;
         if (d.type === 'error' || !d.move) { view.msg = { t: 'AIが指せませんでした', s: 'ページを読み込み直してください。', k: 'bad' }; render(); return; }
         var m = E.fromUsi(view.pos, d.move);
         if (!m) { view.msg = { t: 'AIが指せませんでした', s: 'ページを読み込み直してください。', k: 'bad' }; render(); return; }
@@ -489,9 +503,152 @@
         view.ev = { score: -d.score, ply: n + 1 };
         renderEval();
         playMove(m);
-      }, wait);
+      }
     });
   }
+
+  /* ---------- 悪手の指摘 ---------- */
+  // あなたの番になったら、その局面のいちばんよい手を別の Worker で先に読んでおく(prep)。
+  // 指したら、指したあとの局面を読んで形勢の下がり方を見る(judge)。AIはその結果を待ってから指す。
+  var COACH_KEY = 'uaim.play.coach', COACH_MS = 700;
+  var MARK_TEXT = { worst: '大悪手', bad: '悪手', dub: '疑問' };
+  var KIND_TEXT = { worst: '大悪手', bad: '悪手', dub: '疑問手' };
+  var coachOn = load(COACH_KEY, true);
+  var coach = { best: {}, job: null };
+  var cw = null, cwOK = typeof Worker !== 'undefined', cReq = 0, cCbs = {};
+  function coachWorker() {
+    if (!cwOK) return null;
+    if (cw) return cw;
+    try {
+      cw = new Worker('engine.js?v=2');
+      cw.onmessage = function (ev) { var d = ev.data, cb = cCbs[d.id]; delete cCbs[d.id]; if (cb) cb(d); };
+      cw.onerror = function () { cwOK = false; cw = null; var cbs = cCbs; cCbs = {}; for (var k in cbs) cbs[k]({ type: 'error' }); };
+    } catch (e) { cwOK = false; cw = null; }
+    return cw;
+  }
+  function coachAsk(q, cb) {
+    q.id = ++cReq; q.ms = COACH_MS;
+    var w = coachWorker();
+    if (w) { cCbs[q.id] = cb; w.postMessage(q); return; }
+    // Worker が使えないときはこの画面で読む
+    setTimeout(function () {
+      var d;
+      try {
+        if (q.type === 'best') {
+          var p = E.play(q.sfen, q.moves), r = E.think(p, { level: 'coach', ms: q.ms, analyze: true });
+          d = { type: 'best', move: E.toUsi(r.move), score: r.score, pv: (r.pv || []).slice(0, 4).map(E.toUsi) };
+        } else d = { type: 'judge', r: E.judge(q.sfen, q.moves, q.played, q.best, q.ms) };
+      } catch (e) { d = { type: 'error' }; }
+      cb(d);
+    }, 20);
+  }
+  function coachKey(n) { return g.started + ':' + n; }
+  function coachPrep() {
+    if (!coachOn || !g || g.idle || g.result || view.review || view.pos.turn !== g.me || !view.legal.length) return;
+    var k = coachKey(g.moves.length);
+    if (coach.best[k]) return;
+    coach.best[k] = 'busy';
+    coachAsk({ type: 'best', sfen: g.sfen, moves: g.moves.slice() }, function (d) {
+      if (d.type === 'best' && d.move) coach.best[k] = { move: d.move, score: d.score, pv: d.pv };
+      else delete coach.best[k];
+    });
+  }
+  // n: 指す前の手数、played: 指した手
+  function coachJudge(n, played) {
+    var b = coach.best[coachKey(n)], job = { n: n, gid: g.started, done: false, res: null, cbs: [] };
+    coach.job = job;
+    coachAsk({ type: 'judge', sfen: g.sfen, moves: g.moves.slice(0, n), played: played, best: b && b !== 'busy' ? b : null }, function (d) {
+      job.done = true;
+      job.res = d.type === 'judge' && d.r ? classify(d.r, played, n) : null;
+      if (job.res && job.res.kind && g && g.started === job.gid && g.moves[n] === played) {
+        g.marks = g.marks || {};
+        g.marks[n + 1] = job.res.kind;
+        saveGame(); renderKifu();
+      }
+      var cbs = job.cbs; job.cbs = [];
+      cbs.forEach(function (f) { f(); });
+    });
+  }
+  function clampS(sc) { return Math.max(-4000, Math.min(4000, sc)); }
+  function classify(r, played, n) {
+    if (!r.best || r.best.move === played) return null;
+    var M = E.MATE - 1000, bs = r.best.score, af = r.after, kind = null, why = '';
+    var loss = winRate(clampS(bs)) - winRate(clampS(af)), diff = bs - af;
+    if (af < -M && bs > -M) { kind = 'worst'; why = 'mated'; }
+    else if (bs > M && af <= M) { kind = loss >= 0.2 ? 'bad' : 'dub'; why = 'missed'; }
+    else if (loss >= 0.35 && diff >= 300) kind = 'worst';
+    else if (loss >= 0.2 && diff >= 200) kind = 'bad';
+    else if (loss >= 0.1 && diff >= 120) kind = 'dub';
+    if (!kind) return null;
+    return { kind: kind, why: why, n: n, played: played, best: r.best, bs: bs, af: af };
+  }
+  // judge が終わってから f を呼ぶ(長くても5秒で先へ進む)
+  function coachThen(n, gid, f) {
+    var job = coach.job;
+    if (!coachOn || !job || job.n !== n - 1 || job.gid !== gid || job.done) { f(); return; }
+    var called = false, once = function () { if (!called) { called = true; f(); } };
+    job.cbs.push(once);
+    setTimeout(once, 5000);
+  }
+  function clearMarksAfter(n) { if (g.marks) for (var k in g.marks) if (+k > n) delete g.marks[k]; }
+  // res の手を文字にする
+  function coachTexts(res) {
+    var p0 = E.play(g.sfen, g.moves.slice(0, res.n)), prev = res.n ? lastToAt(res.n) : -1;
+    var played = usiText(p0, res.played, prev).replace(/[▲△]/, ''), best = usiText(p0, res.best.move, prev).replace(/[▲△]/, '');
+    var from = evWords(winRate(clampS(res.bs))), to = evWords(winRate(clampS(res.af)));
+    var what = res.why === 'mated' ? '玉が詰む形になりました。' :
+      res.why === 'missed' ? '詰みを逃しました。' :
+      from === to ? '形勢を損ねました。' : '形勢が「' + from + '」から「' + to + '」になりました。';
+    return { played: played, best: best, what: what, mark: (g.me > 0 ? '▲' : '△') };
+  }
+  function renderCoach() {
+    var c = view.coach, t = coachTexts(c.res);
+    setStatus(KIND_TEXT[c.res.kind] + 'です',
+      t.mark + t.played + 'で' + t.what + 'AIのおすすめは ' + t.mark + t.best + ' です。',
+      'bad coach',
+      '<div class="cbtns"><button type="button" class="primary" data-c="redo">指し直す</button><button type="button" data-c="go">このまま続ける</button></div>');
+  }
+  function noteHTML() {
+    var r = view.note;
+    if (!r || !g.moves.length) return '';
+    var t = coachTexts(r);
+    return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + 'は' + (r.why === 'missed' ? '詰みを逃しました' : '少し損でした') + '。' + t.mark + t.best + ' がよかったです。</div>';
+  }
+  elStatus.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-c]'), c = view.coach;
+    if (!b || !c || !g || g.result) return;
+    if (b.dataset.c === 'redo') {
+      // 自分の悪手を戻して、おすすめの手を盤に光らせる
+      if (g.moves.length !== c.n) return;
+      g.moves.pop(); g.undos++;
+      clearMarksAfter(g.moves.length);
+      view.coach = null; view.note = null; view.sel = null;
+      rebuild();
+      var m = E.fromUsi(view.pos, c.res.best.move);
+      view.hint = m ? { from: E.mvDrop(m) ? -1 : E.mvFrom(m), to: E.mvTo(m), drop: E.mvDrop(m) } : null;
+      view.ev = { score: c.res.bs, ply: g.moves.length }; renderEval();
+      var t = coachTexts(c.res);
+      view.msg = { t: '指し直しましょう', s: 'AIのおすすめは ' + t.mark + t.best + ' です(光っているマス)。ほかの手でもかまいません。', k: 'hint' };
+      saveGame(); render(true);
+      setFocus(view.hint ? (flip() ? 80 - view.hint.to : view.hint.to) : view.focus, false);
+    } else if (b.dataset.c === 'go') {
+      view.coach = null;
+      var am = E.fromUsi(view.pos, c.ai);
+      if (!am) { render(); afterMove(); return; }
+      view.ev = { score: c.aiScore, ply: c.n + 1 }; renderEval();
+      playMove(am);
+    }
+  });
+  function renderCoachBtn() {
+    var b = $('btnCoach');
+    b.setAttribute('aria-pressed', coachOn ? 'true' : 'false');
+    b.textContent = coachOn ? '悪手の指摘: オン' : '悪手の指摘: オフ';
+  }
+  $('btnCoach').addEventListener('click', function () {
+    coachOn = !coachOn; save(COACH_KEY, coachOn); renderCoachBtn();
+    if (!coachOn) { view.note = null; if (view.coach) { var c = view.coach; view.coach = null; var am = E.fromUsi(view.pos, c.ai); if (am) { playMove(am); return; } } renderStatus(); }
+    else coachPrep();
+  });
 
   /* ---------- 形勢 ---------- */
   var showEval = load('uaim.play.ev', false);
@@ -574,15 +731,17 @@
       if (removedMine && sideAt(g.moves.length) === g.me) break;
     }
     g.undos++;
+    clearMarksAfter(g.moves.length);
+    view.coach = null; view.note = null;
     view.hint = null; view.sel = null; view.msg = { t: '待った', s: '1手戻しました。あなたの番です。', k: '' };
     rebuild(); saveGame(); render(true);
-    if (view.pos.turn !== g.me) afterMove();
+    if (view.pos.turn !== g.me) afterMove(); else coachPrep();
   }
 
   $('btnResign').addEventListener('click', function () {
     if (!g || g.result) return;
     confirmBox('投了しますか?', '投了する', '続ける', function () {
-      killWorker(); view.thinking = false;
+      killWorker(); view.thinking = false; view.coach = null; view.note = null;
       g.result = { winner: -g.me, reason: 'resign' };
       finish();
     });
@@ -869,5 +1028,7 @@
     openSetup(true);
   }
   renderEvalBtn();
+  renderCoachBtn();
   renderEval();
+  if (g && !g.result && !g.idle && view.pos.turn === g.me) coachPrep();
 })();

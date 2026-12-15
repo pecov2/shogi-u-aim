@@ -805,8 +805,11 @@
     if (dock && getComputedStyle(dock).position === 'fixed') dh = dock.getBoundingClientRect().height + 72;
     var room = window.innerHeight - dh - 12;
     var dy = gr.bottom + 34 - room;           // グラフの下(悪手・疑問手の見本まで)が見えるだけ下へ
-    dy = Math.min(dy, rv.top - 10);            // ただし振り返りの見出しは画面の上に残す
-    if (dy > 0) window.scrollBy({ top: dy, behavior: REDUCE ? 'auto' : 'smooth' });
+    if (dy <= 0) return;
+    var how = REDUCE ? 'auto' : 'smooth', el = $('graph');
+    if (dy > rv.top - 10) { $('review').style.scrollMarginTop = '10px'; $('review').scrollIntoView({ block: 'start', behavior: how }); return; } // 見出しは画面の上に残す
+    el.style.scrollMarginBottom = (window.innerHeight - room + 34) + 'px';
+    el.scrollIntoView({ block: 'end', behavior: how });
   }
   function endReview() {
     if (!view.review) return;

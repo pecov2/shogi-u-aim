@@ -196,7 +196,7 @@
   }
 
   /* ---------- 画面更新 ---------- */
-  function myTurn() { return g && !g.result && !view.review && view.pos.turn === g.me && !view.thinking; }
+  function myTurn() { return g && !g.result && !g.pzFail && !view.review && view.pos.turn === g.me && !view.thinking; }
   function render(full) {
     var pos = view.pos, i, tgt = (view.sel && view.sel.targets) || {}, hint = view.hint;
     if (full) { cells.forEach(function (c) { c._pc = undefined; }); renderCoords(); }
@@ -259,6 +259,7 @@
       setStatus('振り返り　<span class="tcy">' + rv.idx + '</span>手目', rv.idx ? view.kifuAll[rv.idx - 1] : '開始局面', 'hint');
       return;
     }
+    if (g.pz) { renderPzStatus(); return; }
     if (g.result) {
       var r = g.result, win = r.winner === g.me, lose = r.winner === -g.me;
       var t = win ? 'あなたの勝ちです' : lose ? 'AIの勝ちです' : '引き分けです';
@@ -297,17 +298,22 @@
     if (li && view.review) reviewGo(+li.dataset.i);
   });
   function renderButtons() {
-    var playing = g && !g.result && !view.review;
+    var playing = g && !g.result && !g.pzFail && !view.review;
     $('btnHint').disabled = !playing || !myTurn();
     $('btnUndo').disabled = !playing || !canUndo();
     $('btnResign').disabled = !playing;
     $('gameControls').hidden = !!view.review;
     document.body.classList.toggle('playing', !!(g && !g.result && !view.review));
-    $('btnReview').hidden = !g || !g.moves.length || !!view.review || !g.result;
+    $('btnReview').hidden = !g || !g.moves.length || !!view.review || !g.result || !!g.pz;
     $('btnCopy').hidden = !g || !g.moves.length;
     $('btnNew').classList.toggle('ready', !!(g && g.result));
   }
   function renderInfo() {
+    if (g.pz) {
+      $('gameInfo').innerHTML = '<span class="gi-lv">復習</span><span>' + g.pz.len + '手詰め</span><span>' + (g.me > 0 ? 'あなたが先手' : 'あなたが後手') + '</span>';
+      $('vLevel').textContent = '復習'; $('vNo').textContent = g.moves.length + '手目'; $('aiTrayK').textContent = 'AIの持駒';
+      return;
+    }
     var h = handiOf(g.handi), side = h.k !== 'hirate' ? '下手(あなた)' : g.me > 0 ? 'あなたが先手' : 'あなたが後手';
     $('gameInfo').innerHTML = '<span class="gi-lv">' + LV[g.level].name + '</span><span>' + h.name + '</span><span>' + side + '</span>';
     var vl = $('vLevel'), vn = $('vNo');
@@ -397,7 +403,7 @@
     view.keys.push(E.key(pos)); view.checks.push(E.inCheck(pos));
     view.last = E.mvTo(m); view.sel = null; view.hint = null; view.msg = null;
     view.legal = E.legalMoves(pos);
-    if (mine && coachOn && !view.review && view.legal.length) coachJudge(n0, g.moves[n0]);
+    if (mine && coachOn && !g.pz && !view.review && view.legal.length) coachJudge(n0, g.moves[n0]);
     komaLater(cap ? 1 : 0.8);
     saveGame();
     render();
@@ -441,6 +447,7 @@
       var st = $('stamp'); st.classList.remove('on'); void st.offsetWidth; st.classList.add('on');
     }
     render();
+    if (g.pz) { mateDone(); return; }
     // 終局したら、評価値グラフ(振り返り)を自動で出す
     if (g.moves.length) {
       var gid = g.started;
@@ -456,7 +463,7 @@
     if (!workerOK) return null;
     if (worker) return worker;
     try {
-      worker = new Worker('engine.js?v=2');
+      worker = new Worker('engine.js?v=3');
       worker.onmessage = onWorker;
       worker.onerror = function () { workerOK = false; worker = null; if (pending) { var p = pending; pending = null; runLocal(p); } };
     } catch (e) { workerOK = false; worker = null; }
@@ -475,7 +482,7 @@
       if (pending !== p) return;
       var q = p.q;
       if (q.type === 'analyze') { localAnalyze(p); return; }
-      var pos = E.play(q.sfen, q.moves), r = E.think(pos, { level: q.type === 'hint' ? 'hint' : q.level });
+      var pos = E.play(q.sfen, q.moves), r = E.think(pos, { level: q.type === 'hint' ? 'hint' : q.level, analyze: q.level === 'pz' });
       onWorker({ data: { type: q.type, id: q.id, move: E.toUsi(r.move), score: r.score, depth: r.depth, pv: r.pv.map(E.toUsi), turn: pos.turn } });
     }, 30);
   }
@@ -504,13 +511,15 @@
     if (g.result || view.thinking) return;
     view.thinking = true; render();
     var gid = g.started, n = g.moves.length;
-    ask({ type: 'go', sfen: g.sfen, moves: g.moves.slice(), level: g.level }, function (d, done, p) {
+    ask({ type: 'go', sfen: g.sfen, moves: g.moves.slice(), level: g.pz ? 'pz' : g.level }, function (d, done, p) {
       var wait = Math.max(0, (REDUCE ? 150 : 450) - (Date.now() - p.t0));
       setTimeout(function () { coachThen(n, gid, go); }, wait);
       function go() {
         if (!g || g.started !== gid || g.moves.length !== n) return;
-        var res = coach.job && coach.job.n === n - 1 && coachOn ? coach.job.res : null;
+        var res = coach.job && coach.job.n === n - 1 && coach.job.gid === gid && coachOn && !g.pz ? coach.job.res : null;
         view.thinking = false;
+        // 復習問題: 相手の玉に詰みが残っていなければ、そこで失敗
+        if (g.pz && !(d.score < -(E.MATE - 1000))) { g.pzFail = true; saveGame(); render(); return; }
         if (res && d.move && (res.kind === 'bad' || res.kind === 'worst')) {
           // 悪手: AIはまだ指さずに、指し直すか続けるかを聞く
           view.coach = { res: res, ai: d.move, aiScore: -d.score, n: n };
@@ -545,7 +554,7 @@
     if (!cwOK) return null;
     if (cw) return cw;
     try {
-      cw = new Worker('engine.js?v=2');
+      cw = new Worker('engine.js?v=3');
       cw.onmessage = function (ev) { var d = ev.data, cb = cCbs[d.id]; delete cCbs[d.id]; if (cb) cb(d); };
       cw.onerror = function () { cwOK = false; cw = null; var cbs = cCbs; cCbs = {}; for (var k in cbs) cbs[k]({ type: 'error' }); };
     } catch (e) { cwOK = false; cw = null; }
@@ -569,7 +578,7 @@
   }
   function coachKey(n) { return g.started + ':' + n; }
   function coachPrep() {
-    if (!coachOn || !g || g.idle || g.result || view.review || view.pos.turn !== g.me || !view.legal.length) return;
+    if (!coachOn || !g || g.idle || g.pz || g.result || view.review || view.pos.turn !== g.me || !view.legal.length) return;
     var k = coachKey(g.moves.length);
     if (coach.best[k]) return;
     coach.best[k] = 'busy';
@@ -605,7 +614,46 @@
     else if (loss >= 0.2 && diff >= 200) kind = 'bad';
     else if (loss >= 0.1 && diff >= 120) kind = 'dub';
     if (!kind) return null;
-    return { kind: kind, why: why, n: n, played: played, best: r.best, bs: bs, af: af };
+    var res = { kind: kind, why: why, n: n, played: played, best: r.best, bs: bs, af: af, w: r.why || null };
+    if (why === 'missed') res.saved = rememberMate(n, E.MATE - bs);
+    if (res.w) { g.whys = g.whys || {}; g.whys[n + 1] = { p: played, w: res.w, b: r.best.move }; }
+    return res;
+  }
+  /* ---------- 悪手の理由 ---------- */
+  // w: engine の explain の結果。n: 指す前の手数、played: 指した手、bestMove: 指す前のいちばんよい手
+  function reasonText(w, n, played, bestMove) {
+    if (!w) return null;
+    var p0 = E.play(g.sfen, g.moves.slice(0, n)), prev = n ? lastToAt(n) : -1;
+    var mm = sideAt(n) > 0 ? '▲' : '△', om = mm === '▲' ? '△' : '▲';
+    var pm = E.fromUsi(p0, played), pto = pm ? E.mvTo(pm) : -1, R = '', B = '';
+    if (w.reply && pm) { var p1 = E.play(g.sfen, g.moves.slice(0, n).concat([played])); R = om + usiText(p1, w.reply, pto).replace(/[▲△]/, ''); }
+    var bm = w.best || bestMove;
+    if (bm) B = mm + usiText(p0, bm, prev).replace(/[▲△]/, '');
+    var P = PN[w.piece] || '駒', t = '', usesBest = false;
+    switch (w.code) {
+      case 'mated': t = !R ? '玉が詰む形になります。' : w.n <= 1 ? '相手の' + R + 'で玉が詰んでしまいます。' : '相手の' + R + 'から' + w.n + '手で玉が詰んでしまいます。'; break;
+      case 'missmate': t = w.n <= 1 ? B + 'で詰みがありました(1手詰め)。' : B + 'から' + w.n + '手詰めがありました。'; usesBest = true; break;
+      case 'hang': t = '指した' + P + 'を' + R + 'でただで取られます。'; break;
+      case 'trade': t = R + 'と' + P + 'を取られ、取り返しても駒損になります。'; break;
+      case 'ignored': t = '相手の' + R + 'で' + P + 'を取られる狙いを受けていません。'; break;
+      case 'exposed': t = 'この手で' + P + 'が取られる形になり、' + R + 'で取られます。'; break;
+      case 'fork':
+        var ps = (w.pieces || []).map(function (x) { return PN[x]; });
+        if (w.pieces && w.pieces.indexOf(8) >= 0) t = '相手の' + R + 'で王手' + (PN[w.pieces[1] === 8 ? w.pieces[0] : w.pieces[1]] || '') + '取りをかけられます。';
+        else t = '相手の' + R + 'で' + (ps[0] === ps[1] ? ps[0] + '2枚' : ps.join('と')) + 'の両取りをかけられます。';
+        break;
+      case 'threat': t = '相手の' + R + 'で' + P + '取りをかけられ、受かりません。'; break;
+      case 'check': t = '相手に' + R + 'と王手をかけられ、玉が危なくなります。'; break;
+      case 'attack': t = '相手の' + R + 'からの攻めが受けにくくなります。'; break;
+      case 'misscap': t = B + 'で' + P + 'を取れるところでした。'; usesBest = true; break;
+      case 'missatk': t = B + 'と攻めるチャンスでした。'; usesBest = true; break;
+      case 'tempo': t = '意味の薄い手で、相手の' + R + 'の狙いを防げていません。'; break;
+      case 'allow': t = 'この手で相手に' + R + 'を許します。'; break;
+      default: t = '働きの少ない手で、手番を生かせていません。';
+    }
+    if ((w.code === 'hang' || w.code === 'trade' || w.code === 'ignored' || w.code === 'exposed' || w.code === 'fork' ||
+      w.code === 'threat' || w.code === 'check' || w.code === 'attack' || w.code === 'tempo' || w.code === 'allow') && !R) return null;
+    return { text: t, usesBest: usesBest };
   }
   // judge が終わってから f を呼ぶ(長くても5秒で先へ進む)
   function coachThen(n, gid, f) {
@@ -627,17 +675,19 @@
     return { played: played, best: best, what: what, mark: (g.me > 0 ? '▲' : '△') };
   }
   function renderCoach() {
-    var c = view.coach, t = coachTexts(c.res);
+    var c = view.coach, t = coachTexts(c.res), rs = reasonText(c.res.w, c.res.n, c.res.played, c.res.best.move);
     setStatus(KIND_TEXT[c.res.kind] + 'です',
-      t.mark + t.played + 'で' + t.what + 'AIのおすすめは ' + t.mark + t.best + ' です。',
+      rs ? '<span class="cwhy"><b>' + t.mark + t.played + '</b>' + rs.text + '</span>' + (rs.usesBest ? '' : 'AIのおすすめは ' + t.mark + t.best + ' です。') + savedNote(c.res) :
+      t.mark + t.played + 'で' + t.what + 'AIのおすすめは ' + t.mark + t.best + ' です。' + savedNote(c.res),
       'bad coach',
       '<div class="cbtns"><button type="button" class="primary" data-c="redo">指し直す</button><button type="button" data-c="go">このまま続ける</button></div>');
   }
   function noteHTML() {
     var r = view.note;
     if (!r || !g.moves.length) return '';
-    var t = coachTexts(r);
-    return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + 'は' + (r.why === 'missed' ? '詰みを逃しました' : '少し損でした') + '。' + t.mark + t.best + ' がよかったです。</div>';
+    var t = coachTexts(r), rs = reasonText(r.w, r.n, r.played, r.best.move);
+    if (rs) return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + ':' + rs.text + (rs.usesBest ? '' : t.mark + t.best + ' がよかったです。') + savedNote(r) + '</div>';
+    return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + 'は' + (r.why === 'missed' ? '詰みを逃しました' : '少し損でした') + '。' + t.mark + t.best + ' がよかったです。' + savedNote(r) + '</div>';
   }
   elStatus.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-c]'), c = view.coach;
@@ -780,6 +830,120 @@
     $('confirmNo').focus();
   }
 
+  /* ---------- 詰み逃しの復習問題 ---------- */
+  // 対局中に詰みがあったのに逃した局面をこの端末に保存し、詰将棋のように解き直せるようにする
+  var MATES_KEY = 'uaim.play.mates.v1', MATE_MAX = 15;
+  var mates = load(MATES_KEY, []);
+  if (!Array.isArray(mates)) mates = [];
+  function saveMates() { save(MATES_KEY, mates); renderMates(); }
+  // n: 指す前の手数(その局面はあなたの番)、len: 詰みまでの手数
+  function rememberMate(n, len) {
+    if (!g || g.pz || g.idle || !(len >= 1) || len > MATE_MAX) return false;
+    var sfen = E.toSfen(E.play(g.sfen, g.moves.slice(0, n))), key = sfen.split(' ').slice(0, 3).join(' '), i;
+    for (i = 0; i < mates.length; i++) if (mates[i].k === key) return true;
+    mates.unshift({ k: key, sfen: sfen, len: len, t: Date.now(), lv: g.level, ok: 0 });
+    if (mates.length > 100) mates.length = 100;
+    saveMates();
+    return true;
+  }
+  // 解析の結果から、あなたの番で詰みがあったのに次の局面で詰みが消えた手を探す
+  function scanMates(sc) {
+    var M = E.MATE - 1000, i;
+    if (!sc || g.pz) return;
+    for (i = 1; i < sc.length; i++) {
+      if (sc[i] == null || sc[i - 1] == null || sideAt(i - 1) !== g.me) continue;
+      if (sc[i - 1] * g.me > M && sc[i] * g.me <= M) rememberMate(i - 1, E.MATE - sc[i - 1] * g.me);
+    }
+  }
+  function savedNote(res) { return res && res.saved ? '<span class="csave">この局面は下の「詰み逃しの復習」に保存しました。</span>' : ''; }
+  function mateIndex(k) { for (var i = 0; i < mates.length; i++) if (mates[i].k === k) return i; return -1; }
+  function startMate(i) {
+    var it = mates[i];
+    if (!it) return;
+    killWorker(); clearTimeout(autoRvT);
+    var turn = E.fromSfen(it.sfen).turn;
+    g = { v: 1, sfen: it.sfen, handi: 'hirate', level: LV[it.lv] ? it.lv : 2, me: turn, moves: [], result: null, hints: 0, undos: 0,
+      started: Date.now(), recorded: true, rematch: true, pz: { k: it.k, len: it.len } };
+    view.review = null; view.hint = null; view.sel = null; view.ev = null; view.msg = null; view.coach = null; view.note = null;
+    $('review').hidden = true; coach.best = {}; coach.job = null;
+    rebuild(); saveGame();
+    $('stamp').classList.remove('on'); elWrap.classList.remove('mated');
+    render(true); enterAnim(); renderMates();
+    var top = $('board').getBoundingClientRect().top + window.scrollY - 70;
+    window.scrollTo({ top: Math.max(0, top), behavior: REDUCE ? 'auto' : 'smooth' });
+    afterMove();
+  }
+  function mateDone() {
+    var i = mateIndex(g.pz.k);
+    if (g.result.winner === g.me && i >= 0 && !g.pz.done) { mates[i].ok = (mates[i].ok || 0) + 1; g.pz.done = true; saveGame(); saveMates(); }
+  }
+  function nextMate() {
+    var cur = g && g.pz ? mateIndex(g.pz.k) : -1, i;
+    for (i = 1; i <= mates.length; i++) { var j = (cur + i) % mates.length; if (j !== cur && !mates[j].ok) return j; }
+    for (i = 1; i <= mates.length; i++) { var j2 = (cur + i) % mates.length; if (j2 !== cur) return j2; }
+    return -1;
+  }
+  function showAnswer() {
+    var gid = g.started;
+    g.pzAns = '読んでいます…'; render();
+    ask({ type: 'hint', sfen: g.sfen, moves: [] }, function (d) {
+      if (!g || g.started !== gid) return;
+      var p0 = E.fromSfen(g.sfen), line = d.pv && d.pv.length ? d.pv : d.move ? [d.move] : [];
+      g.pzAns = line.length ? textLine(p0, line.slice(0, g.pz.len), -1) : '答えを読めませんでした。';
+      saveGame(); render();
+    });
+  }
+  function renderPzStatus() {
+    var len = g.pz.len, btn = function (k, t, pri) { return '<button type="button"' + (pri ? ' class="primary"' : '') + ' data-p="' + k + '">' + t + '</button>'; };
+    var hasNext = nextMate() >= 0, ans = g.pzAns ? '<div class="pz-ans"><span>答え</span>' + g.pzAns + '</div>' : '';
+    if (g.result && g.result.winner === g.me) {
+      setStatus('正解です', '詰みました(' + g.moves.length + '手)。' + (g.hints ? 'ヒント' + g.hints + '回。' : ''), 'ok',
+        '<div class="cbtns">' + (hasNext ? btn('next', '次の問題', true) : '') + btn('retry', 'もう一度') + '</div>');
+      return;
+    }
+    if (g.result) {
+      setStatus('答えを確かめましょう', 'この局面は' + len + '手詰めでした。', '', ans + '<div class="cbtns">' + (g.pzAns ? '' : btn('ans', '答えを見る', true)) + btn('retry', 'もう一度') + (hasNext ? btn('next', '次の問題') : '') + '</div>');
+      return;
+    }
+    if (g.pzFail) {
+      setStatus('詰みがなくなりました', '相手の玉が逃げられる形になりました。最初からやり直せます。', 'bad',
+        ans + '<div class="cbtns">' + btn('retry', 'やり直す', true) + (g.pzAns ? '' : btn('ans', '答えを見る')) + '</div>');
+      return;
+    }
+    if (view.thinking) { setStatus('AIが受けを考えています<span class="dots"><i>.</i><i>.</i><i>.</i></span>', '', ''); return; }
+    if (view.msg) { setStatus(view.msg.t, view.msg.s, view.msg.k); return; }
+    setStatus(g.moves.length ? '続けて詰ませてください' : '詰みがあります(' + len + '手詰め)',
+      g.moves.length ? 'AIはいちばん長く逃げる手で受けます。' : '対局で逃した局面です。相手の玉を詰ませてください。AIはいちばん長く逃げる手で受けます。', 'hint');
+  }
+  elStatus.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-p]');
+    if (!b || !g || !g.pz) return;
+    var k = b.dataset.p;
+    if (k === 'retry') startMate(mateIndex(g.pz.k));
+    else if (k === 'next') { var j = nextMate(); if (j >= 0) startMate(j); }
+    else if (k === 'ans') showAnswer();
+  });
+  function renderMates() {
+    var list = $('matesList'), html = '';
+    $('matesCount').textContent = mates.length ? mates.length + '問' + (mates.filter(function (m) { return m.ok; }).length ? '・解いた ' + mates.filter(function (m) { return m.ok; }).length : '') : '';
+    $('mates').classList.toggle('has', mates.length > 0);
+    if (!mates.length) { list.innerHTML = '<li class="empty">まだありません。対局で詰みを逃すと、ここにたまります。</li>'; return; }
+    mates.forEach(function (m, i) {
+      var d = new Date(m.t), cur = g && g.pz && g.pz.k === m.k;
+      html += '<li' + (cur ? ' class="cur"' : '') + '><button type="button" class="mt-go" data-m="' + i + '"><b>' + m.len + '手詰め</b><span>' + (d.getMonth() + 1) + '/' + d.getDate() + '・' + (LV[m.lv] ? LV[m.lv].name : '') + '戦</span>' +
+        (m.ok ? '<em>解いた</em>' : '') + '</button><button type="button" class="mt-del" data-d="' + i + '" aria-label="' + m.len + '手詰めの問題を消す">×</button></li>';
+    });
+    list.innerHTML = html;
+  }
+  $('matesList').addEventListener('click', function (ev) {
+    var go = ev.target.closest('[data-m]'), del = ev.target.closest('[data-d]');
+    if (go) startMate(+go.dataset.m);
+    else if (del) {
+      var i = +del.dataset.d;
+      confirmBox('この問題を消しますか?', '消す', 'やめる', function () { mates.splice(i, 1); saveMates(); });
+    }
+  });
+
   /* ---------- 振り返り ---------- */
   $('btnReview').addEventListener('click', function () { startReview(); });
   function startReview(mode) {
@@ -848,13 +1012,32 @@
       if (mk) {
         var prevBest = rv.best[i - 1] && rv.best[i - 1][0];
         var pb = prevBest ? textLine(E.play(g.sfen, g.moves.slice(0, i - 1)), [prevBest], i > 1 ? lastToAt(i - 1) : -1) : '';
-        html = '<div class="rv-' + mk + '"><span class="k">' + (mk === 'bad' ? '悪手' : '疑問手') + '</span>' + view.kifuAll[i - 1] + ' で形勢を損ねました。' + (pb ? 'AIのおすすめは ' + pb + '。' : '') + '</div>' + html;
+        var wy = reviewWhy(i), rs = wy && wy.w ? reasonText(wy.w, i - 1, g.moves[i - 1], wy.b || prevBest) : null;
+        var body = rs ? view.kifuAll[i - 1] + ':' + rs.text + (!rs.usesBest && pb ? 'AIのおすすめは ' + pb + '。' : '') :
+          view.kifuAll[i - 1] + ' で形勢を損ねました。' + (pb ? 'AIのおすすめは ' + pb + '。' : '') + (wy === 'busy' ? '<span class="why-wait">理由を調べています…</span>' : '');
+        html = '<div class="rv-' + mk + '"><span class="k">' + (mk === 'bad' ? '悪手' : '疑問手') + '</span>' + body + '</div>' + html;
       }
     } else {
       $('evbar').hidden = true;
       html = rv.running ? '<div class="muted">AIが一手ずつ読んで、評価値グラフを描いています。</div>' : '<div class="muted">「AIで解析する」と、評価値グラフと悪手の印が出ます。</div>';
     }
     $('rvNote').innerHTML = html;
+  }
+  // 振り返りの印の手の理由。対局中に調べたものがあれば使い、なければ読む(終わったら書き直す)
+  function reviewWhy(i) {
+    var rv = view.review, played = g.moves[i - 1];
+    rv.whys = rv.whys || {};
+    if (rv.whys[i]) return rv.whys[i];
+    var c = g.whys && g.whys[i];
+    if (c && c.p === played) return (rv.whys[i] = c);
+    rv.whys[i] = 'busy';
+    var gid = g.started;
+    coachAsk({ type: 'judge', sfen: g.sfen, moves: g.moves.slice(0, i - 1), played: played, best: null }, function (d) {
+      if (!g || g.started !== gid || !view.review || view.review !== rv) return;
+      rv.whys[i] = d.type === 'judge' && d.r && d.r.why ? { p: played, w: d.r.why, b: d.r.best && d.r.best.move } : { p: played, w: null };
+      if (rv.idx === i) renderReviewNote();
+    });
+    return 'busy';
   }
   function lastToAt(i) { if (!i) return -1; var p = E.play(g.sfen, g.moves.slice(0, i - 1)), m = E.fromUsi(p, g.moves[i - 1]); return m ? E.mvTo(m) : -1; }
   ['rvFirst', 'rvPrev', 'rvNext', 'rvLast'].forEach(function (id) {
@@ -895,6 +1078,7 @@
       rv.running = false; $('rvAnalyze').disabled = false; $('rvAnalyze').textContent = 'もう一度解析する';
       $('rvProg').textContent = '解析済み';
       g.analysis = { scores: rv.scores, best: rv.best }; saveGame();
+      scanMates(rv.scores);
       makeMarks(); drawGraph(); renderReviewNote(); renderKifu();
       // 解析が終わると形勢の帯が出て下へずれるので、開いた直後ならもう一度グラフ全体が見える位置へ
       if (rv.shownAt && Date.now() - rv.shownAt < 8000) { rv.shownAt = 0; setTimeout(showGraph, 60); }
@@ -1102,9 +1286,9 @@
   if (saved && saved.v === 1 && saved.sfen && Array.isArray(saved.moves) && LV[saved.level]) {
     g = saved;
     rebuild();
-    if (!g.result) view.msg = { t: '前回の続きです', s: g.moves.length + '手目まで指してあります。' + (view.pos.turn === g.me ? 'あなたの番です。' : ''), k: '' };
+    if (!g.result && !g.pz) view.msg = { t: '前回の続きです', s: g.moves.length + '手目まで指してあります。' + (view.pos.turn === g.me ? 'あなたの番です。' : ''), k: '' };
     render(true);
-    if (g.result) { if (g.result.reason === 'mate') elWrap.classList.add('mated'); if (g.moves.length) startReview('load'); }
+    if (g.result) { if (g.result.reason === 'mate') elWrap.classList.add('mated'); if (g.moves.length && !g.pz) startReview('load'); }
     else afterMove();
   } else {
     g = { v: 1, sfen: E.START, handi: 'hirate', level: pref.level, me: 1, moves: [], result: null, hints: 0, undos: 0, started: Date.now(), recorded: true, rematch: true, idle: true };
@@ -1115,6 +1299,7 @@
   }
   renderEvalBtn();
   renderCoachBtn();
+  renderMates();
   renderEval();
   if (g && !g.result && !g.idle && view.pos.turn === g.me) coachPrep();
 })();

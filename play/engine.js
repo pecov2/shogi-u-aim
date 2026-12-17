@@ -585,7 +585,8 @@
     5: { depth: 64, useQ: true, noise: 0, ms: 1500, minDepth: 4 },
     6: { depth: 64, useQ: true, noise: 0, ms: 6000, minDepth: 5 },
     hint: { depth: 64, useQ: true, noise: 0, ms: 1500, minDepth: 3 },
-    coach: { depth: 64, useQ: true, noise: 0, ms: 700, minDepth: 3 }
+    coach: { depth: 64, useQ: true, noise: 0, ms: 700, minDepth: 3 },
+    pz: { depth: 64, useQ: true, noise: 0, ms: 1200, minDepth: 4 }
   };
 
   function rootScores(pos, depth) {
@@ -686,13 +687,152 @@
     var r2 = think(pos, { level: 'coach', ms: ms, analyze: true });
     out.after = -r2.score;
     out.reply = toUsi(r2.move);
+    var rpv = (r2.pv && r2.pv.length ? r2.pv : r2.move ? [r2.move] : []).slice(0, 6).map(toUsi);
+    var p0 = play(sfen, moves);
+    try { out.why = explain(p0, fromUsi(p0, played), best, rpv, out.after); } catch (e) { out.why = null; }
+    return out;
+  }
+
+  /*
+   * 悪手の理由を探す。pos は指す前の局面(手番 s)、m は指した手、best は指す前のいちばんよい手、
+   * rpv は指したあとの相手の読み筋(USI)、after は指したあとの点(指した側から見た点)。
+   * 返す code:
+   *  mated 玉が詰む / missmate 詰みを逃した / hang 動かした駒をただで取られる / trade 取られて取り返しても駒損
+   *  ignored 前からあった相手の狙い(駒取り)を受けていない / exposed この手で守りが外れて取られる
+   *  fork 両取り(王手○取り) / threat 相手の次の手で駒取りが受からない / check 王手で玉が危なくなる
+   *  attack 相手の攻めが受けにくい / misscap 駒を取れる手を逃した / missatk 攻めるチャンスを逃した / idle 働きの少ない手
+   */
+  function usiList(pos, list) {
+    var done = [], i, mv;
+    for (i = 0; i < list.length; i++) { mv = fromUsi(pos, list[i]); if (!mv) break; make(pos, mv); done.push(mv); }
+    return done;
+  }
+  function undoN(pos, n) { while (n--) unmake(pos); }
+  function capturesOf(pos, from) {
+    // 手番の側の from の駒(または打った駒)が取れる相手の駒の種類
+    var mv = new Int32Array(700), n = gen(pos, mv, 1), i, seen = {}, out = [], s = pos.turn, q;
+    for (i = 0; i < n; i++) {
+      if ((mv[i] >> 17) & 15) continue;
+      if ((mv[i] & 255) !== from) continue;
+      q = pos.b[(mv[i] >> 8) & 255];
+      if (!q || q * s > 0) continue;
+      var sq = (mv[i] >> 8) & 255;
+      if (seen[sq]) continue; seen[sq] = 1;
+      out.push({ t: q < 0 ? -q : q, sq: TO81[sq] });
+    }
+    return out;
+  }
+  function kingNear(pos, sq, s) {
+    var k = pos.ksq[s > 0 ? 0 : 1];
+    return Math.max(Math.abs(ROW[k] - ROW[sq]), Math.abs(COL[k] - COL[sq])) <= 2;
+  }
+  function explain(pos, m, best, rpv, after) {
+    var s = pos.turn, M = MATE - 1000, bs = best ? best.score : 0, out = { code: 'idle' };
+    var mto = (m >> 8) & 255, mt;
+    if (after < -M) return { code: 'mated', n: MATE + after, line: rpv.slice(0, 3) };
+    if (best && bs > M && after <= M) return { code: 'missmate', n: MATE - bs };
+    var mat0 = pos.mat * s;
+    make(pos, m);
+    mt = pos.b[mto] * s;
+    var matAfter = pos.mat * s;
+    // 相手の読み筋を4手まで進めて、駒の損得を見る
+    var done = usiList(pos, rpv.slice(0, 4)), k, firstCap = -1, capT = 0, capSq = -1, mats = [];
+    undoN(pos, done.length);
+    // もう一度、1手ずつ進めながら記録
+    var line = [];
+    for (k = 0; k < done.length; k++) {
+      var mv = done[k], to = (mv >> 8) & 255, dt = (mv >> 17) & 15, q = dt ? 0 : pos.b[to];
+      line.push({ mv: mv, cap: q, to: to, check: false, side: pos.turn });
+      make(pos, mv);
+      line[k].check = inCheck(pos);
+      mats.push(pos.mat * s);
+      if (firstCap < 0 && q && line[k].side === -s) { firstCap = k; capT = q < 0 ? -q : q; capSq = to; }
+    }
+    // 最後が相手の駒取りで終わっていれば、こちらが取り返せる分を少しだけ見る(読み筋が途中で切れたとき用)
+    var matEnd = mats.length ? mats[mats.length - 1] : matAfter;
+    if (done.length % 2 === 1 && line[done.length - 1].cap) {
+      var L = legalMoves(pos), best2 = 0, j;
+      for (j = 0; j < L.length; j++) {
+        if ((L[j] >> 17) & 15) continue;
+        if (((L[j] >> 8) & 255) !== line[done.length - 1].to) continue;
+        best2 = Math.max(best2, VAL[Math.abs(pos.b[line[done.length - 1].to])] + HVAL[BASE[Math.abs(pos.b[line[done.length - 1].to])]]);
+      }
+      if (best2) matEnd += best2 - 150; // 取り返しても、そのあと取り返される分を少し見込む
+    }
+    undoN(pos, done.length);
+    var loss = mat0 - matEnd;
+    var r0 = done.length ? done[0] : 0, r0to = r0 ? (r0 >> 8) & 255 : -1;
+    out.reply = rpv[0] || '';
+    if (firstCap >= 0 && (loss >= 400 || (loss >= 200 && VAL[capT] >= 250))) {
+      out.piece = capT; out.sq = TO81[capSq];
+      if (firstCap === 0) {
+        if (capSq === mto) {
+          var recap = done.length > 1 && ((done[1] >> 8) & 255) === mto;
+          out.code = recap ? 'trade' : 'hang';
+        } else {
+          // 指す前から相手のその手があったか(こちらが一手パスしたと考える)
+          unmake(pos);
+          var had = false;
+          if (!inCheck(pos)) {
+            makeNull(pos);
+            var mv0 = fromUsi(pos, rpv[0]);
+            had = !!mv0 && pos.b[capSq] * s > 0 && BASE[Math.abs(pos.b[capSq])] === BASE[capT];
+            unmakeNull(pos);
+          }
+          make(pos, m);
+          out.code = had ? 'ignored' : 'exposed';
+        }
+      } else {
+        // 相手の1手目で狙われ、受からずに取られる。両取りかどうか
+        make(pos, r0);
+        var fk = [];
+        if (inCheck(pos)) fk.push(8);
+        makeNull(pos);
+        var cs = capturesOf(pos, r0to);
+        unmakeNull(pos);
+        unmake(pos);
+        cs.forEach(function (c) { if (c.t !== 8 && (VAL[c.t] >= 400 || (c.t === capT && VAL[c.t] >= 250))) fk.push(c.t); });
+        if (fk.length >= 2) { out.code = 'fork'; out.pieces = fk.slice(0, 2); }
+        else out.code = 'threat';
+      }
+      unmake(pos);
+      return out;
+    }
+    if (line.length && line[0].check) { out.code = 'check'; unmake(pos); return out; }
+    var anyCheck = false;
+    for (k = 0; k < line.length; k++) if (line[k].side === -s && line[k].check) anyCheck = true;
+    var r0big = r0 && (((r0 >> 17) & 15) || ((r0 >> 16) & 1));
+    var r0sig = r0 && (r0big || line[0].cap || line[0].check || kingNear(pos, r0to, s));
+    if (r0 && (anyCheck || (kingNear(pos, r0to, s) && r0big))) { out.code = 'attack'; unmake(pos); return out; }
+    unmake(pos);
+    // こちらのよい手を逃した
+    if (best && best.move) {
+      var bm = fromUsi(pos, best.move);
+      if (bm) {
+        var bto = (bm >> 8) & 255, bcap = (bm >> 17) & 15 ? 0 : pos.b[bto];
+        make(pos, bm); var bchk = inCheck(pos); unmake(pos);
+        var bd = usiList(pos, (best.pv && best.pv.length ? best.pv : [best.move]).slice(0, 3)), bmat = pos.mat * s;
+        undoN(pos, bd.length);
+        out.best = best.move;
+        if (bcap && bmat - mat0 >= 200) { out.code = 'misscap'; out.piece = Math.abs(bcap); return out; }
+        if (bchk || kingNear(pos, bto, -s)) { out.code = 'missatk'; return out; }
+      }
+    }
+    // 相手のその手は、指す前からあった狙いか(こちらが一手パスしたと考える)
+    if (rpv[0] && r0sig) {
+      var pre = false;
+      if (!inCheck(pos)) { makeNull(pos); pre = !!fromUsi(pos, rpv[0]); unmakeNull(pos); }
+      out.code = pre ? 'tempo' : 'allow';
+      return out;
+    }
+    out.code = 'idle';
     return out;
   }
 
   var API = {
     START: START, MATE: MATE, LEVELS: LEVELS, PROMO: PROMO, BASE: BASE,
     fromSfen: fromSfen, toSfen: toSfen, play: play, legalMoves: legalMoves, make: make, unmake: unmake,
-    inCheck: inCheck, toUsi: toUsi, fromUsi: fromUsi, think: think, judge: judge, perft: perft, evaluate: evaluate, ttClear: ttClear,
+    inCheck: inCheck, toUsi: toUsi, fromUsi: fromUsi, think: think, judge: judge, explain: explain, perft: perft, evaluate: evaluate, ttClear: ttClear,
     TO81: TO81, FROM81: FROM81,
     mvFrom: function (m) { return (m >> 17) & 15 ? -1 : TO81[m & 255]; },
     mvTo: function (m) { return TO81[(m >> 8) & 255]; },
@@ -713,7 +853,7 @@
       try {
         if (q.type === 'go' || q.type === 'hint') {
           var pos = play(q.sfen, q.moves);
-          var r = think(pos, { level: q.type === 'hint' ? 'hint' : q.level, ms: q.ms });
+          var r = think(pos, { level: q.type === 'hint' ? 'hint' : q.level, ms: q.ms, analyze: q.level === 'pz' });
           self.postMessage({ type: q.type, id: q.id, move: toUsi(r.move), score: r.score, depth: r.depth, nodes: r.nodes,
             pv: r.pv.map(toUsi), turn: pos.turn });
         } else if (q.type === 'best') {

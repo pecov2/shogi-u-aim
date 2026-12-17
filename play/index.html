@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="../style.css?v=20261215">
-<link rel="stylesheet" href="play.css?v=5">
+<link rel="stylesheet" href="play.css?v=6">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AI対局 | U-AIM 将棋","url":"https://shogi.u-aim.com/play/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"},"description":"ブラウザで将棋AIと対局。入門から最強まで6段階、駒落ち、待った、ヒント、対局後の振り返りつき。"}</script>
 </head>
 <body class="m-play">
@@ -134,6 +134,12 @@
           <button type="button" id="btnCoach" aria-pressed="true">悪手の指摘: オン</button>
         </div>
       </div>
+
+      <details class="mates" id="mates">
+        <summary><span>詰み逃しの復習</span><small id="matesCount"></small></summary>
+        <p class="mt-cap">対局で詰みがあったのに別の手を指した局面を、この端末に自動で保存します。詰将棋のように解き直せます。</p>
+        <ol class="mt-list" id="matesList"></ol>
+      </details>
 
       <div class="pfoot" aria-hidden="true">
         <div class="pf-k" id="pfLabel">この強さとの成績</div>
@@ -248,7 +254,7 @@
 </div>
 
 <script src="../ads.js"></script>
-<script src="engine.js?v=2"></script>
-<script src="play.js?v=10"></script>
+<script src="engine.js?v=3"></script>
+<script src="play.js?v=11"></script>
 </body>
 </html>

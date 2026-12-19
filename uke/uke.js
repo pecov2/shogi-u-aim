@@ -30,13 +30,14 @@
   };
 
   /* ---------- 保存 ---------- */
-  function loadSolved() {
-    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
-  }
-  function saveSolved(id) {
-    var s = loadSolved(); s[id] = true;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* 保存できなくても遊べる */ }
-  }
+  // SOLVED: 答えを見ずに解いた問題(ミスやヒントがあっても)。CLEAN: ノーミス・ヒントなしで解いた問題。CLEAN の問題はもう出題しない(../deck.js)
+  var SOLVED = window.UaimDeck.store(STORE_KEY), CLEAN = window.UaimDeck.store('uaim.uke.clean.v1');
+  function loadSolved() { return SOLVED.load(); }
+  function saveSolved(id) { SOLVED.mark(id); }
+  function loadClean() { return CLEAN.load(); }
+  // 間違えた受け。このページを開いている間は、最初からやり直してもノーミスにはならない
+  function miss() { state.mistakes++; CLEAN.taint(state.puzzle.id); }
+  var HIST = []; // 「前へ」で戻るための、これまでに開いた問題(古い順)
 
   /* ---------- 駒音(詰将棋と同じ設定を使う) ---------- */
   var SOUND_KEY = 'uaim.tsume.sound';
@@ -360,7 +361,7 @@
 
   // 間違えた受け: 指した手を盤に置き、攻方が詰ませる手順を見せてから、指す前に戻す
   function refuteShow(pos, mv) {
-    state.mistakes++;
+    miss();
     var back = { pos: pos, kifu: state.kifu.slice(), last: state.last };
     addMove(pos, mv);
     renderKifu(); komaLater(1);
@@ -397,9 +398,14 @@
 
   function solved() {
     state.done = true;
-    if (!state.gaveUp) saveSolved(state.puzzle.id);
-    var msg = state.gaveUp ? '答えを見て受けました' : (state.mistakes === 0 ? 'ノーミスで正解です' : '正解です(ミス ' + state.mistakes + ' 回)');
-    setStatus('詰みを逃れました。' + msg, levelName(state.puzzle.plies) + ' 第' + (state.idx + 1) + '問を解きました。ほかの受けは、どれも五手以内に詰みます。', 'ok');
+    var id = state.puzzle.id, clean = !state.gaveUp && !CLEAN.tainted(id);
+    if (!state.gaveUp) saveSolved(id);
+    if (clean) CLEAN.mark(id);
+    var msg = state.gaveUp ? '答えを見て受けました' : state.mistakes ? '正解です(ミス ' + state.mistakes + ' 回)'
+      : state.usedHint ? 'ヒントを使って正解です' : clean ? 'ノーミスで正解です' : '正解です(やり直す前にミスがありました)';
+    var left = CLEAN.open(list()).length;
+    setStatus('詰みを逃れました。' + msg, levelName(state.puzzle.plies) + ' 第' + (state.idx + 1) + '問を解きました。ほかの受けは、どれも五手以内に詰みます。' +
+      (!clean ? 'ノーミスで解けるまで、また出題されます。' : left ? 'この問題はもう出題されません。' : 'これで' + levelName(state.plies) + 'は、すべてノーミスで解きました。'), 'ok');
     renderMeter();
     elWrap.classList.add('mated');
     elStamp.classList.remove('on'); void elStamp.offsetWidth; elStamp.classList.add('on');
@@ -417,6 +423,7 @@
     var mv = seqMove(state.step);
     if (!mv) return;
     clearSel();
+    state.usedHint = true; CLEAN.taint(state.puzzle.id);
     if (state.hintLevel === 0) {
       state.hint = mv.drop ? { cells: [], drop: mv.drop } : { cells: [mv.from] };
       state.hintLevel = 1;
@@ -432,7 +439,7 @@
     elAnswer.hidden = false;
     elAnswer.innerHTML = '<div class="cap">正解手順 ・ △があなたの受け' + (state.puzzle.plies > 1 ? '、▲は攻方の王手' : '') + '</div><div class="line">' +
       state.puzzle.solution.split(' ').map(function (m) { return '<span>' + kifuText(m) + '</span>'; }).join('') + '</div>';
-    state.gaveUp = true;
+    state.gaveUp = true; CLEAN.taint(state.puzzle.id);
   }
 
   /* ---------- 問題の読み込み ---------- */
@@ -445,11 +452,17 @@
     return pos;
   }
 
-  function load(idx) {
+  function load(idx, back) {
     var l = list();
     if (!l.length) return;
+    var prev = state.puzzle;
     state.idx = (idx + l.length) % l.length;
     var p = state.puzzle = l[state.idx];
+    if (prev && prev !== p && !back) { HIST.push(prev.id); if (HIST.length > 200) HIST.shift(); }
+    CLEAN.seen(p.id);
+    $('btnPrev').disabled = !HIST.length;
+    $('cleared').hidden = true;
+    state.usedHint = false;
     clearTimeout(state.timer);
     state.start = parse(p.sfen);
     state.pos = state.start; state.step = 0;
@@ -474,7 +487,7 @@
   }
 
   function renderLevels() {
-    var nav = $('levels'), s = loadSolved(); nav.innerHTML = '';
+    var nav = $('levels'), s = loadClean(); nav.innerHTML = '';
     levels.forEach(function (pl) {
       var ps = ALL.filter(function (p) { return p.plies === pl; });
       var n = ps.filter(function (p) { return s[p.id]; }).length;
@@ -483,52 +496,116 @@
       b.className = 'lv' + (pl === state.plies ? ' on' : '') + (n === ps.length ? ' done' : '');
       b.setAttribute('aria-pressed', pl === state.plies ? 'true' : 'false');
       b.innerHTML = '<b>' + levelName(pl) + '</b><small>' + n + ' / ' + ps.length + '</small><i style="--p:' + (100 * n / ps.length) + '%"></i>';
-      b.onclick = function () { if (state.plies === pl) return; state.plies = pl; renderLevels(); load(0); };
+      b.onclick = function () { if (state.plies === pl) return; startLevel(pl); };
       nav.appendChild(b);
     });
   }
 
   function renderList() {
-    var solvedMap = loadSolved(), box = $('plist'); box.innerHTML = '';
+    var solvedMap = loadSolved(), cleanMap = loadClean(), box = $('plist'); box.innerHTML = '';
     var l = list(), n = 0;
     l.forEach(function (p, i) {
       var b = document.createElement('button');
       b.type = 'button';
       b.textContent = i + 1;
-      if (solvedMap[p.id]) n++;
-      b.className = (i === state.idx ? 'cur ' : '') + (solvedMap[p.id] ? 'solved' : '');
-      b.setAttribute('aria-label', '第' + (i + 1) + '問' + (solvedMap[p.id] ? ' 解答済み' : ''));
+      var c = !!cleanMap[p.id], t = !c && !!solvedMap[p.id];
+      if (c) n++;
+      b.className = (i === state.idx ? 'cur ' : '') + (c ? 'solved' : t ? 'tried' : '');
+      b.setAttribute('aria-label', '第' + (i + 1) + '問' + (c ? ' ノーミスで解答済み' : t ? ' 解いたことあり' : ''));
       if (i === state.idx) b.setAttribute('aria-current', 'true');
       b.onclick = function () { load(i); window.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' }); };
       box.appendChild(b);
     });
-    $('plistSub').textContent = levelName(state.plies) + 'は全' + l.length + '問。そのうち ' + n + ' 問を解きました。朱の印が解いた問題です。';
+    $('plistSub').textContent = levelName(state.plies) + 'は全' + l.length + '問。ノーミスで解いた ' + n + ' 問(朱の印)はもう出題されず、残りは ' + (l.length - n) +
+      ' 問です。枠だけの印は、ミスやヒントありで解いた問題です。番号を押すと、どの問題でも開けます。';
+    $('btnClearLv').textContent = levelName(state.plies) + 'の記録を消す';
+    $('btnClearAll').textContent = '受けの記録をすべて消す';
     $('pfLabel').textContent = levelName(state.plies) + 'の進み具合';
     $('pfDone').textContent = n; $('pfAll').textContent = l.length;
     $('pfBar').style.width = (100 * n / l.length) + '%';
   }
 
-  function nextUnsolved() {
-    var s = loadSolved(), cur = state.puzzle, start = ALL.indexOf(cur), i;
-    for (i = 1; i <= ALL.length; i++) {
-      var p = ALL[(start + i) % ALL.length];
-      if (!s[p.id] && p !== cur) return p;
+  /* ---------- 出題(ランダム。ノーミスで解いた問題は出さない) ---------- */
+  function levelOpen(pl, s) { return CLEAN.open(ALL.filter(function (p) { return p.plies === pl; }), s); }
+  function firstOpenLevel() {
+    var s = loadClean();
+    for (var i = 0; i < levels.length; i++) if (levelOpen(levels[i], s).length) return levels[i];
+    return levels[0];
+  }
+  function nextOpenLevel() {
+    var s = loadClean(), i = levels.indexOf(state.plies), j;
+    for (j = 1; j < levels.length; j++) {
+      var pl = levels[(i + j) % levels.length];
+      if (levelOpen(pl, s).length) return pl;
     }
     return null;
   }
-  function renderJump() {
-    var p = nextUnsolved(), b = $('btnJump');
-    if (!p) { b.hidden = true; return; }
-    var idx = ALL.filter(function (x) { return x.plies === p.plies; }).indexOf(p);
-    b.hidden = false;
-    b.innerHTML = '<span>次の未解答</span>' + levelName(p.plies) + ' 第' + (idx + 1) + '問 <span aria-hidden="true">→</span>';
-    b.onclick = function () {
-      if (state.plies !== p.plies) { state.plies = p.plies; renderLevels(); }
-      load(idx);
-    };
+  function startLevel(pl) {
+    state.plies = pl; renderLevels();
+    var l = list(), p = CLEAN.pick(l, null);
+    load(p ? l.indexOf(p) : Math.floor(Math.random() * l.length));
+    if (!p) showCleared();
   }
+  function goNext() {
+    var l = list(), p = CLEAN.pick(l, state.puzzle);
+    if (!p) { showCleared(); return; }
+    var same = p === state.puzzle;
+    load(l.indexOf(p));
+    if (same && l.length > 1) flash('残っているのはこの問題だけです', 'ノーミスで解くと、' + levelName(state.plies) + 'はすべて解き終わりです。', 'hint');
+  }
+  function goPrev() {
+    var id = HIST.pop(), found = null;
+    ALL.forEach(function (p) { if (p.id === id) found = p; });
+    if (found) {
+      if (state.plies !== found.plies) { state.plies = found.plies; renderLevels(); }
+      load(list().indexOf(found), true);
+    }
+    $('btnPrev').disabled = !HIST.length;
+  }
+  function showCleared() {
+    var other = nextOpenLevel(), box = $('cleared');
+    clearTimeout(state.timer); state.locked = false; state.msgLock = true;
+    setStatus(other ? levelName(state.plies) + 'は、すべてノーミスで解きました' : '受けの問題は、全問ノーミスで解きました',
+      other ? 'ほかの手数に進むか、記録を消してもう一度解けます。' : '記録を消すと、また最初から出題されます。', 'ok');
+    box.innerHTML = '';
+    if (other) {
+      var a = document.createElement('button');
+      a.type = 'button'; a.className = 'primary';
+      a.innerHTML = '<span>' + levelName(other) + 'へ(残り ' + levelOpen(other).length + ' 問)</span><span aria-hidden="true">→</span>';
+      a.onclick = function () { startLevel(other); };
+      box.appendChild(a);
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = other ? levelName(state.plies) + 'の記録を消す' : '受けの記録をすべて消す';
+    b.onclick = other ? clearLevel : clearAll;
+    box.appendChild(b);
+    box.hidden = false;
+  }
+  function renderJump() {
+    var b = $('btnJump'), cur = state.puzzle;
+    var rest = CLEAN.open(list()).filter(function (p) { return p !== cur; }).length;
+    var other = rest ? null : nextOpenLevel();
+    if (!other) { b.hidden = true; return; }
+    b.hidden = false;
+    b.innerHTML = '<span>次の手数へ</span>' + levelName(other) + '(残り ' + levelOpen(other).length + ' 問) <span aria-hidden="true">→</span>';
+    b.onclick = function () { startLevel(other); };
+  }
+  function clearRecords(ps, what) {
+    if (!window.confirm(what + 'の解いた記録(' + ps.length + ' 問ぶん)を消します。消すと、ノーミスで解いた問題もまた出題されます。よろしいですか?')) return;
+    var ids = ps.map(function (p) { return p.id; });
+    CLEAN.forget(ids); SOLVED.forget(ids);
+    renderProgress();
+    if (!$('cleared').hidden) { startLevel(state.plies); return; }
+    renderLevels(); renderList(); renderJump();
+  }
+  function clearLevel() { clearRecords(list(), levelName(state.plies)); }
+  function clearAll() { clearRecords(ALL, '受け'); }
+  $('btnClearLv').onclick = clearLevel;
+  $('btnClearAll').onclick = clearAll;
+
   function renderProgress() {
-    var s = loadSolved(), n = ALL.filter(function (p) { return s[p.id]; }).length;
+    var s = loadClean(), n = ALL.filter(function (p) { return s[p.id]; }).length;
     $('progress').textContent = n;
     $('total').textContent = ALL.length;
     $('progressBar').style.width = (100 * n / ALL.length) + '%';
@@ -544,14 +621,14 @@
   renderSound();
   $('btnAnswer').onclick = onAnswer;
   $('btnReset').onclick = function () { load(state.idx); };
-  $('btnPrev').onclick = function () { load(state.idx - 1); };
-  $('btnNext').onclick = function () { load(state.idx + 1); };
+  $('btnPrev').onclick = goPrev;
+  $('btnNext').onclick = goNext;
   document.addEventListener('keydown', function (ev) {
     var tag = (ev.target.tagName || '').toLowerCase();
     if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && tag !== 'input' && tag !== 'textarea' && $('promo').hidden) {
       var k = ev.key.toLowerCase();
-      if (k === 'n') { load(state.idx + 1); return; }
-      if (k === 'p') { load(state.idx - 1); return; }
+      if (k === 'n') { goNext(); return; }
+      if (k === 'p') { goPrev(); return; }
       if (k === 'h') { onHint(); return; }
     }
     if (ev.key === 'Escape') {
@@ -572,6 +649,7 @@
     renderLevels(); renderProgress(); load(list().indexOf(found));
     return true;
   }
-  if (!openHash()) { renderLevels(); renderProgress(); load(0); }
+  // 問題の番号付きで開いたときはその問題、そうでなければ残っている問題からランダムに出す
+  if (!openHash()) { renderProgress(); startLevel(firstOpenLevel()); }
   window.addEventListener('hashchange', openHash);
 })();

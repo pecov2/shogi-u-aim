@@ -14,6 +14,7 @@
 - `alias.js`: 整理で消した問題の番号 → 残した似た問題の番号。古いリンク(`#m3-12` など)と解いた記録はこちらへ案内される
 - `tools/og/`: og.jpg の問題数を描き直すスクリプトと元画像
 - `app.js`: 画面の動き。`#m13-1` のように問題IDをURLの後ろに付けるとその問題から始まります
+- `deck.js`: 出題の順番と記録(詰将棋・必至・受けで共通)。「次の問題」は、まだノーミスで解いていない問題からランダムに選ぶ。ミス・ヒント・答えを見た問題は、ノーミスで解けるまで出題に残る。記録は localStorage の `uaim.tsume.clean.v1`・`uaim.uke.clean.v1`(ノーミス)と、これまでの `uaim.tsume.solved.v1`・`uaim.uke.solved.v1`(解いた)
 - `uke/`: 受けの手筋(逃れ将棋)のページ。王手や詰めろをかけられた玉方の側で、詰みを逃れる受けを探す問題。問題は `uke/uke-data.js`、作り方は `tools/uke/`。`#u1-1` のように問題IDを付けるとその問題から始まります
 - `kakugen/`: 将棋の格言の一覧ページ(index.html は生成物。元データと生成スクリプトはプロジェクトファイルの tools/kakugen/)
 - `play/`: AI対局のページ。将棋AIは自作の `play/engine.js`(合法手生成・探索・評価。Web Worker でも動く)、画面は `play/play.js`。強さは engine.js の `LEVELS`(1〜6)。対局と成績はブラウザの localStorage(`uaim.play.*`)に保存

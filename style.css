@@ -590,3 +590,27 @@ button.primary:hover span:last-child { transform: translateX(4px); }
   .nav button { padding-top: 12px; padding-bottom: 12px; }
   .foot { padding-bottom: calc(28px + 70px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- ランダム出題とノーミスの記録 ---------- */
+/* ミスやヒントありで解いた問題(まだ出題される): 枠だけの印 */
+.plist-grid button.tried::after {
+  content: "詰"; position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 3px;
+  border: 1px solid var(--shu); color: var(--shu); font-size: 8px; line-height: 12px; font-weight: 800; transform: rotate(-6deg); opacity: .75;
+}
+.nav button:disabled { opacity: .35; cursor: default; }
+.nav button:disabled:hover { background: transparent; border-color: var(--line-2); }
+/* その手数を全部ノーミスで解いたとき */
+.cleared { display: flex; flex-wrap: wrap; gap: 8px; }
+.cleared[hidden] { display: none; }
+.cleared button {
+  flex: 1 1 auto; padding: 11px 16px; font-size: 14px; letter-spacing: .04em; border: 1px solid var(--line-2); border-radius: 999px;
+  background: transparent; color: var(--ink-2); cursor: pointer; transition: background-color .2s, color .2s, border-color .2s;
+}
+.cleared button:hover { background: var(--paper-2); border-color: var(--ink); color: var(--ink); }
+.cleared button.primary { background: var(--shu); border-color: var(--shu); color: #fff6ec; }
+.cleared button.primary:hover { background: #a92f18; color: #fff; }
+/* 一覧の下の、記録を消すボタン */
+.pclear { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 18px; margin-top: 12px; }
+.pclear button { background: none; border: 0; padding: 4px 0; font-size: 12.5px; letter-spacing: .06em; color: var(--muted); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.pclear button:hover { color: var(--shu); text-decoration-color: currentColor; }

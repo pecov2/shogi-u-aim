@@ -673,6 +673,8 @@
   // 点はどちらも「指した側から見た点」。best は前に調べた結果を渡せば読み直さない。
   function judge(sfen, moves, played, best, ms) {
     var pos = play(sfen, moves), out = {};
+    // 渡された best がこの局面で指せない手なら(別の手順で読んだもの)、使わずに読み直す
+    if (best && !fromUsi(pos, best.move)) best = null;
     if (!best) {
       var r = think(pos, { level: 'coach', ms: ms, analyze: true });
       best = { move: toUsi(r.move), score: r.score, pv: (r.pv || []).slice(0, 4).map(toUsi) };

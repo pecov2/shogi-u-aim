@@ -99,7 +99,8 @@
     if (withFrom) txt += '(' + sqNum(from) + ')';
     return txt;
   }
-  function usiText(pos, u, prevTo) { var m = E.fromUsi(pos, u); return m ? moveText(pos, m, prevTo) : u; }
+  // その局面で指せない手は記号のまま出さず、空の文字にする
+  function usiText(pos, u, prevTo) { var m = u && E.fromUsi(pos, u); return m ? moveText(pos, m, prevTo) : ''; }
 
   /* ---------- 成績 ---------- */
   function rec(level) { return stats[level] || { w: 0, l: 0, d: 0 }; }
@@ -463,7 +464,7 @@
     if (!workerOK) return null;
     if (worker) return worker;
     try {
-      worker = new Worker('engine.js?v=3');
+      worker = new Worker('engine.js?v=4');
       worker.onmessage = onWorker;
       worker.onerror = function () { workerOK = false; worker = null; if (pending) { var p = pending; pending = null; runLocal(p); } };
     } catch (e) { workerOK = false; worker = null; }
@@ -554,7 +555,7 @@
     if (!cwOK) return null;
     if (cw) return cw;
     try {
-      cw = new Worker('engine.js?v=3');
+      cw = new Worker('engine.js?v=4');
       cw.onmessage = function (ev) { var d = ev.data, cb = cCbs[d.id]; delete cCbs[d.id]; if (cb) cb(d); };
       cw.onerror = function () { cwOK = false; cw = null; var cbs = cCbs; cCbs = {}; for (var k in cbs) cbs[k]({ type: 'error' }); };
     } catch (e) { cwOK = false; cw = null; }
@@ -576,7 +577,8 @@
       cb(d);
     }, 20);
   }
-  function coachKey(n) { return g.started + ':' + n; }
+  // 手数だけでなく、そこまでの手順そのもので覚える(待った・指し直しで別の手順になったら、前に読んだ手を使わない)
+  function coachKey(n) { return g.started + ':' + g.moves.slice(0, n).join(' '); }
   function coachPrep() {
     if (!coachOn || !g || g.idle || g.pz || g.result || view.review || view.pos.turn !== g.me || !view.legal.length) return;
     var k = coachKey(g.moves.length);
@@ -626,9 +628,9 @@
     var p0 = E.play(g.sfen, g.moves.slice(0, n)), prev = n ? lastToAt(n) : -1;
     var mm = sideAt(n) > 0 ? '▲' : '△', om = mm === '▲' ? '△' : '▲';
     var pm = E.fromUsi(p0, played), pto = pm ? E.mvTo(pm) : -1, R = '', B = '';
-    if (w.reply && pm) { var p1 = E.play(g.sfen, g.moves.slice(0, n).concat([played])); R = om + usiText(p1, w.reply, pto).replace(/[▲△]/, ''); }
-    var bm = w.best || bestMove;
-    if (bm) B = mm + usiText(p0, bm, prev).replace(/[▲△]/, '');
+    if (w.reply && pm) { var p1 = E.play(g.sfen, g.moves.slice(0, n).concat([played])); R = usiText(p1, w.reply, pto).replace(/[▲△]/, ''); if (R) R = om + R; }
+    B = usiText(p0, w.best, prev) || usiText(p0, bestMove, prev);
+    if (B) B = mm + B.replace(/[▲△]/, '');
     var P = PN[w.piece] || '駒', t = '', usesBest = false;
     switch (w.code) {
       case 'mated': t = !R ? '玉が詰む形になります。' : w.n <= 1 ? '相手の' + R + 'で玉が詰んでしまいます。' : '相手の' + R + 'から' + w.n + '手で玉が詰んでしまいます。'; break;
@@ -653,6 +655,7 @@
     }
     if ((w.code === 'hang' || w.code === 'trade' || w.code === 'ignored' || w.code === 'exposed' || w.code === 'fork' ||
       w.code === 'threat' || w.code === 'check' || w.code === 'attack' || w.code === 'tempo' || w.code === 'allow') && !R) return null;
+    if (usesBest && !B) return null;
     return { text: t, usesBest: usesBest };
   }
   // judge が終わってから f を呼ぶ(長くても5秒で先へ進む)
@@ -663,7 +666,11 @@
     job.cbs.push(once);
     setTimeout(once, 5000);
   }
-  function clearMarksAfter(n) { if (g.marks) for (var k in g.marks) if (+k > n) delete g.marks[k]; }
+  function clearMarksAfter(n) {
+    var k;
+    if (g.marks) for (k in g.marks) if (+k > n) delete g.marks[k];
+    if (g.whys) for (k in g.whys) if (+k > n) delete g.whys[k];
+  }
   // res の手を文字にする
   function coachTexts(res) {
     var p0 = E.play(g.sfen, g.moves.slice(0, res.n)), prev = res.n ? lastToAt(res.n) : -1;
@@ -674,11 +681,12 @@
       from === to ? '形勢を損ねました。' : '形勢が「' + from + '」から「' + to + '」になりました。';
     return { played: played, best: best, what: what, mark: (g.me > 0 ? '▲' : '△') };
   }
+  function bestSay(t) { return t.best ? 'AIのおすすめは ' + t.mark + t.best + ' です。' : ''; }
   function renderCoach() {
     var c = view.coach, t = coachTexts(c.res), rs = reasonText(c.res.w, c.res.n, c.res.played, c.res.best.move);
     setStatus(KIND_TEXT[c.res.kind] + 'です',
-      rs ? '<span class="cwhy"><b>' + t.mark + t.played + '</b>' + rs.text + '</span>' + (rs.usesBest ? '' : 'AIのおすすめは ' + t.mark + t.best + ' です。') + savedNote(c.res) :
-      t.mark + t.played + 'で' + t.what + 'AIのおすすめは ' + t.mark + t.best + ' です。' + savedNote(c.res),
+      rs ? '<span class="cwhy"><b>' + t.mark + t.played + '</b>' + rs.text + '</span>' + (rs.usesBest ? '' : bestSay(t)) + savedNote(c.res) :
+      t.mark + t.played + 'で' + t.what + bestSay(t) + savedNote(c.res),
       'bad coach',
       '<div class="cbtns"><button type="button" class="primary" data-c="redo">指し直す</button><button type="button" data-c="go">このまま続ける</button></div>');
   }
@@ -686,8 +694,8 @@
     var r = view.note;
     if (!r || !g.moves.length) return '';
     var t = coachTexts(r), rs = reasonText(r.w, r.n, r.played, r.best.move);
-    if (rs) return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + ':' + rs.text + (rs.usesBest ? '' : t.mark + t.best + ' がよかったです。') + savedNote(r) + '</div>';
-    return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + 'は' + (r.why === 'missed' ? '詰みを逃しました' : '少し損でした') + '。' + t.mark + t.best + ' がよかったです。' + savedNote(r) + '</div>';
+    if (rs) return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + ':' + rs.text + (rs.usesBest || !t.best ? '' : t.mark + t.best + ' がよかったです。') + savedNote(r) + '</div>';
+    return '<div class="cnote"><b>' + KIND_TEXT[r.kind] + '</b>' + t.mark + t.played + 'は' + (r.why === 'missed' ? '詰みを逃しました' : '少し損でした') + '。' + (t.best ? t.mark + t.best + ' がよかったです。' : '') + savedNote(r) + '</div>';
   }
   elStatus.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-c]'), c = view.coach;
@@ -703,7 +711,7 @@
       view.hint = m ? { from: E.mvDrop(m) ? -1 : E.mvFrom(m), to: E.mvTo(m), drop: E.mvDrop(m) } : null;
       view.ev = { score: c.res.bs, ply: g.moves.length }; renderEval();
       var t = coachTexts(c.res);
-      view.msg = { t: '指し直しましょう', s: 'AIのおすすめは ' + t.mark + t.best + ' です(光っているマス)。ほかの手でもかまいません。', k: 'hint' };
+      view.msg = { t: '指し直しましょう', s: (t.best && view.hint ? 'AIのおすすめは ' + t.mark + t.best + ' です(光っているマス)。ほかの手でもかまいません。' : 'もう一度考えてみましょう。'), k: 'hint' };
       saveGame(); render(true);
       setFocus(view.hint ? (flip() ? 80 - view.hint.to : view.hint.to) : view.focus, false);
     } else if (b.dataset.c === 'go') {
@@ -1050,7 +1058,7 @@
     var rv = view.review; if (!rv) return;
     var i = rv.idx;
     confirmBox(i + '手目の局面から指し直しますか?', '指し直す', 'やめる', function () {
-      g.moves = g.moves.slice(0, i); g.result = null; g.rematch = true; g.analysis = null;
+      g.moves = g.moves.slice(0, i); g.result = null; g.rematch = true; g.analysis = null; clearMarksAfter(i);
       $('stamp').classList.remove('on'); elWrap.classList.remove('mated');
       view.review = null; $('review').hidden = true; view.msg = { t: '指し直し', s: i + '手目から続けます。この対局は成績に入りません。', k: '' };
       rebuild(); saveGame(); render(true);
